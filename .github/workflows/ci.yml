@@ -63,7 +63,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # ツールのバージョンは .mise.toml が持つ。CI 側で別に指定すると二重管理になる
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
       # v6 から、キャッシュの部分（gradle-actions-caching）は MIT ではなく Gradle の利用規約で配られる。
       # 公開リポジトリは無料のため、規約に同意して使う（DEV-63）
@@ -99,6 +99,9 @@ jobs:
 
       # Dockerfile が壊れていても、使うまで気づかない。Phase 2 のデプロイで初めて落ちないようにする。
       # レイヤーは GitHub Actions のキャッシュから読む（DEV-87）。書くのは develop / main への push だけ（env.IMAGE_CACHE_TO）
+      - name: OS の更新を取り直す日付を決める
+        run: echo "OS_UPDATES_DATE=$(date -u +%F)" >> "$GITHUB_ENV"
+
       - name: コンテナイメージをビルドする
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -109,6 +112,8 @@ jobs:
           load: true
           cache-from: type=gha,scope=quiz-service
           cache-to: ${{ env.IMAGE_CACHE_TO && format('{0},scope=quiz-service', env.IMAGE_CACHE_TO) || '' }}
+          # OS の更新の層を、1 日に 1 回は取り直す（DEV-249）
+          build-args: OS_UPDATES_DATE=${{ env.OS_UPDATES_DATE }}
 
       # 修正版のある HIGH 以上が見つかったら止める（DEV-113。基準は trivy.yaml、無視するものは .trivyignore.yaml）。
       # jar（Spring Boot の依存）と、ベースイメージの OS のパッケージを見る
@@ -133,7 +138,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           install_args: java trivy
 
@@ -173,7 +178,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           install_args: java trivy
 
@@ -211,7 +216,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
       - name: pnpm ストアの場所を調べる
         id: pnpm-store
@@ -261,6 +266,9 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      - name: OS の更新を取り直す日付を決める
+        run: echo "OS_UPDATES_DATE=$(date -u +%F)" >> "$GITHUB_ENV"
+
       - name: コンテナイメージをビルドする
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -271,6 +279,8 @@ jobs:
           load: true
           cache-from: type=gha,scope=web
           cache-to: ${{ env.IMAGE_CACHE_TO && format('{0},scope=web', env.IMAGE_CACHE_TO) || '' }}
+          # OS の更新の層を、1 日に 1 回は取り直す（DEV-249）
+          build-args: OS_UPDATES_DATE=${{ env.OS_UPDATES_DATE }}
 
       # 実行時の依存（standalone の node_modules）と、ベースイメージの OS のパッケージを見る（DEV-113）。
       # 開発だけで使う依存は入らない。そちらは Dependabot alerts が pnpm-lock.yaml から見る
@@ -286,7 +296,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
       - name: pnpm ストアの場所を調べる
         id: pnpm-store
@@ -352,7 +362,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
       - name: pnpm ストアの場所を調べる
         id: pnpm-store
@@ -442,7 +452,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           install_args: terraform node
 
@@ -475,7 +485,7 @@ jobs:
           # 途中のコミットで入れて後のコミットで消しても、履歴には残っている。履歴ごと見る
           fetch-depth: 0
 
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           install_args: gitleaks
 
@@ -501,7 +511,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           install_args: java trivy
 

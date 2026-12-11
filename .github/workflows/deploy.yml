@@ -132,7 +132,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -252,7 +252,7 @@ jobs:
 
       # ---- Lambda の zip を作る道具 ----
 
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         if: steps.plan.outputs.notification == 'true' || steps.plan.outputs.drafter == 'true'
         with:
           install_args: java
@@ -301,6 +301,10 @@ jobs:
       #
       # **push は buildx ではなく docker で行う。** buildx（BuildKit）は push の前に ECR のマニフェストを読む（ecr:BatchGetImage）。
       # デプロイのロールは push に要る権限しか持たないため、拒否される。読む権限を足すより、これまでと同じ docker push にする
+      - name: OS の更新を取り直す日付を決める
+        if: steps.plan.outputs.backend == 'true' && steps.image.outputs.exists != 'true'
+        run: echo "OS_UPDATES_DATE=$(date -u +%F)" >> "$GITHUB_ENV"
+
       - name: イメージを作る
         if: steps.plan.outputs.backend == 'true' && steps.image.outputs.exists != 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -312,6 +316,8 @@ jobs:
           provenance: false
           cache-from: type=gha,scope=quiz-service-arm64
           cache-to: type=gha,scope=quiz-service-arm64,mode=max,ignore-error=true
+          # OS の更新の層を、1 日に 1 回は取り直す（DEV-249）
+          build-args: OS_UPDATES_DATE=${{ env.OS_UPDATES_DATE }}
         env:
           DOCKER_BUILD_RECORD_UPLOAD: false
 
@@ -384,7 +390,7 @@ jobs:
         env:
           AMPLIFY_APP_ID: ${{ vars.AMPLIFY_APP_ID }}
 
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         if: steps.plan.outputs.backend == 'true' || steps.plan.outputs.frontend == 'true'
         with:
           install_args: node npm:newman

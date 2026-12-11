@@ -3,7 +3,7 @@
 ## 1. プロジェクト概要
 
 カテゴリと難易度を自由に定義できる **クイズアプリ**。
-管理者が 4 択問題と図解つきの解説を登録し、一般ユーザーがカテゴリ / 難易度を選んで回答する。
+管理者が選択式の問題（2〜6 択。正解は複数でもよい）と図解つきの解説を登録し、一般ユーザーがカテゴリ / 難易度を選んで回答する。
 
 **特定の分野に依存しない汎用的なアプリとして設計する。** 扱う分野はアプリの仕様ではなくデータであり、
 カテゴリ・難易度はすべて管理画面から CRUD する。分野を前提にしたロジックやスキーマは持たない。
@@ -32,13 +32,13 @@
 ### 一般ユーザー
 - パスキー（WebAuthn）でユーザー登録・ログイン
 - 所属するテナントのカテゴリ / 難易度を選択してクイズに挑戦
-- 4 択問題に回答、正誤判定と解説（Markdown の文章 + draw.io 図解）の閲覧
+- 選択式の問題に回答、正誤判定と解説（Markdown の文章 + draw.io 図解）の閲覧
 - 回答履歴・スコアの確認
 
 ### 管理者
 - パスキーでの管理者登録・ログイン（一般ユーザーとロール分離）
 - 招待による管理者・一般ユーザーの追加
-- 自テナントのクイズの CRUD（4 択・正解・解説文・解説図）
+- 自テナントのクイズの CRUD（問題文・2〜6 個の選択肢・正解・解説文・図）
 - カテゴリ / 難易度の CRUD と、それに紐づくクイズ作成
 - 解説図は draw.io（`.drawio` ファイル）で作成し、SVG に書き出して配信
 
@@ -745,9 +745,15 @@ xcrun simctl openurl booted exp://127.0.0.1:8081                           # シ
 
 ```bash
 brew install cocoapods                                    # 初回だけ
-xcrun xctrace list devices                                # USB でつないだ iPhone の ID（== Devices == の下）
-pnpm --filter mobile exec expo run:ios --device <iPhone の ID> --configuration Release --no-bundler
+pnpm --filter mobile device:ios                           # つないでいる iPhone に入れる（DEV-246）
+IOS_DEVICE=<iPhone の ID> pnpm --filter mobile device:ios  # iPhone が複数つながっているとき
 ```
+
+- `device:ios`（`apps/mobile/scripts/install-ios-device.sh`）は、ペアリングした iPhone を探し、`expo run:ios --configuration Release --no-bundler` で入れる。
+  入れたあとに開けないときの対処も、失敗したときに出す
+- **Claude Code の `!` からは流さない。** サンドボックスの中では Xcode の DerivedData に書けず、途中で落ちる。自分のターミナルで流す
+- **パスに日本語などを含む clone や worktree では流せない。** CocoaPods の pod install が落ちる（`incompatible character encodings`）。スクリプトは先に止める
+- **Xcode の「推奨の設定に更新」で入る `ENABLE_USER_SCRIPT_SANDBOXING = YES` は、スクリプトが NO に戻す。** YES のままだと、JS を入れるビルドのスクリプトが `Operation not permitted` で落ちる
 
 - 初回だけ、次の準備が要る
   - Xcode の Settings → Accounts に Apple ID を足す
@@ -758,7 +764,7 @@ pnpm --filter mobile exec expo run:ios --device <iPhone の ID> --configuration 
   - 入れたあと、iPhone の 設定 → 一般 → VPN とデバイス管理 で、自分の Apple ID を「信頼」する。しないと開けない
 - **アプリの ID（`APP_ID`）は、Apple の中で重ならないものにする。** 既定の `com.quizapp.mobile` はほかの人が登録していて、使えない（`Failed Registering Bundle Identifier`）。
   `io.github.<GitHub の名前>.quiz` のように、自分の名前を入れる。Android の決まりに合わせ、英小文字・数字・ドットだけにする
-- **無料の Apple ID の署名は、7 日で切れる。** 切れるとアプリが開かなくなる。上のコマンドを流し直せば入れ直せ、端末に覚えたログインの状態とつなぐ先は残る
+- **無料の Apple ID の署名は、7 日で切れる。** 切れるとアプリが開かなくなる。`device:ios` を流し直せば入れ直せ、端末に覚えたログインの状態とつなぐ先は残る
 - 無料の Apple ID で入れられるアプリは、同時に 3 つまで。アプリの ID も、7 日に 10 個までしか作れない。ID は頻繁に替えない
 - `ios/` と `android/` は、ビルドのたびに `app.config.ts` から作る生成物で、リポジトリに入れない（`.gitignore`）。`app.config.ts` を変えたら、`expo prebuild --clean` で作り直す
 
@@ -1469,10 +1475,10 @@ DB の制約では表しきれない決まりを、quiz-service が **1 日に 1
 
 | 決まり（`integrity.rule`） | 中身 |
 | --- | --- |
-| `choice-count` | 公開中のクイズの選択肢が 4 つちょうどでない。下書きで 5 つ以上ある |
-| `correct-choice-count` | 公開中のクイズの正解が 1 つでない（2 つ以上は DB の一意索引が止めるため、0 個） |
+| `choice-count` | 公開中のクイズの選択肢が 2〜6 個でない。下書きで 7 つ以上ある（DEV-243） |
+| `correct-choice-count` | 公開中のクイズに正解がない |
 | `explanation-blank` | 公開中のクイズの解説が空白だけ |
-| `missing-figure` | 解説が、同じテナントにない図（`figure:<ID>`）を指している |
+| `missing-figure` | 問題文か解説が、同じテナントにない図（`figure:<ID>`）を指している |
 | `alive-under-deleted-parent` | 削除済みのカテゴリか難易度の下に、削除されていない難易度やクイズがある |
 
 - 削除済みのクイズは見ない。出題されないため
@@ -2067,6 +2073,14 @@ gh variable set AUTH_CLIENT_ID --env prod --body "$(terraform output -raw auth_c
     TanStack Query の読み込みと保存をまとめて見るため、画面ごとには書かない。遅い理由は画面からは分からないので、DB を起動しているとは言い切らない。
     モバイルも同じ案内を出す（DEV-226。`apps/mobile/src/components/slow-request-notice.tsx`）
   - **ログイン済みの人には、先に起こす仕組み（`POST /api/warm-up`）は効かない**（DEV-226）。開いた直後の要求がそのまま DB を起こすので、先回りできる時間がない。待っている間は上の案内で伝える
+  - **出題の画面のカテゴリの一覧と解説図は、quiz-service のメモリから返す**（DEV-233、[ADR-0038](adr/0038-cache-play-reads-in-quiz-service-and-hide-db-resume.md)）。
+    ログインした人の要求が毎回引く利用者・テナント・所属もメモリに持つ。DB が止まっていても画面はすぐ出て、同じ画面の「中断中」「今日の復習」の読み込みが裏で DB を起こす。
+    変更を受けたら消し（管理の API の変更、参加、退会）、変わりうるものは 5 分ごとに裏で読み直す（`ReadCacheProperties`）。DB を直接書き換えると、その分は残る（最大 5 分）。
+    タスクが 1 つであることを前提にしている。テストとローカルの一式（E2E）はメモリに持たない設定で動く。どちらも DB を直接書き換えるため。持ったときの振る舞いは `ReadCacheApiTest` が見る
+  - **「始める」も、出題対象が「すべて」ならメモリから返す**（DEV-240、ADR-0038 の 2。`AttemptStart`、`AttemptMemory`）。
+    出す問題を公開クイズの候補（メモリ）から選び、挑戦の ID をアプリで決めてすぐ返す。DB への保存は裏で続け、回答・再開・完了・破棄はその保存が終わるまで待つ（25 秒。間に合わなければ 503）。
+    中断中の挑戦は利用者ごとにメモリに持ち、重なれば DB を読まずに 409 を返す。まだ持っていない利用者（起動の直後）と、選ぶのに回答が要る出題対象（未回答優先・間違えた問題・あとで見直す・今日の復習）は、今どおり DB で始める。
+    出題の画面を開いたときの「中断中」の読み込みで持つので、そのあとの「始める」は DB を待たない。振る舞いは `AttemptStartInMemoryApiTest` が見る
   - 同時に始めた挑戦は、DB の一意制約で 1 つに絞り、残りを 409 にする（DEV-226）。DB の起動を待っている間は、要求が重なりやすい
   - 一時停止しないときは、`DatabaseConnections` と RDS のイベント（クラスタ単位の「Initiated pause / resume」）を見る。
     接続の中身は Data API で `pg_stat_activity` を読むと分かる。`rdsadmin` の接続は一時停止を妨げない

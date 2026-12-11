@@ -109,6 +109,27 @@ class QuizImportApiTest {
     }
 
     @Test
+    @DisplayName("取り込んだ順に作成時刻が増える。登録順の出題は、送った行の順になる（DEV-244）")
+    fun keepsRowOrderAsRegisteredOrder() {
+        val questions = (1..5).map { "登録順の $it 問目" }
+        import(*questions.map { row(it, status = "published") }.toTypedArray()).andExpect { status { isCreated() } }
+
+        // 1 つのトランザクションで入れても、作成時刻が重ならない（重なると、登録順の並びが決まらない）
+        val stored = TestPostgres.adminJdbcTemplate.queryForList(
+            "SELECT question FROM quiz.quizzes WHERE category_id = ? ORDER BY created_at",
+            String::class.java,
+            awsCategory,
+        )
+        val distinctTimes = TestPostgres.adminJdbcTemplate.queryForObject(
+            "SELECT count(DISTINCT created_at) FROM quiz.quizzes WHERE category_id = ?",
+            Int::class.java,
+            awsCategory,
+        )
+        assertThat(distinctTimes).isEqualTo(questions.size)
+        assertThat(stored).containsExactlyElementsOf(questions)
+    }
+
+    @Test
     @DisplayName("1 行でも不正なら、1 件も取り込まない")
     fun rejectsAllWhenAnyRowIsInvalid() {
         import(
@@ -134,7 +155,7 @@ class QuizImportApiTest {
             row("", category = "存在しないカテゴリ"),
             row("別のカテゴリの難易度", difficulty = "初級"),
             row("状態の誤り", status = "archived"),
-            row("選択肢が足りない", choiceCount = 3, status = "published"),
+            row("選択肢が足りない", choiceCount = 1, status = "published"),
         ).andExpect {
             status { isBadRequest() }
             jsonPath("$.rows[*].index") { value(containsInAnyOrder(1, 2, 3, 4)) }
@@ -142,7 +163,7 @@ class QuizImportApiTest {
             jsonPath("$.rows[0].messages") { value(containsInAnyOrder("カテゴリが見つかりません", "問題文を入力してください")) }
             jsonPath("$.rows[1].messages[0]") { value("難易度がこのカテゴリにありません") }
             jsonPath("$.rows[2].messages[0]") { value("状態は draft または published を指定してください") }
-            jsonPath("$.rows[3].messages[0]") { value("公開するには選択肢が 4 個必要です") }
+            jsonPath("$.rows[3].messages[0]") { value("公開するには選択肢が 2〜6 個必要です") }
         }
     }
 

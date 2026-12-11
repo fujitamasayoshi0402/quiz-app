@@ -33,7 +33,8 @@ class AttemptUseCaseTest {
     private val catalog = FakeQuizCatalog()
     private val reviews =
         ReviewUseCase(InMemoryReviewScheduleRepository(), catalog, Clock.systemUTC(), fakeTenantTransaction())
-    private val useCase = AttemptUseCase(repository, catalog, reviews, fakeTenantTransaction())
+    private val useCase =
+        AttemptUseCase(repository, catalog, reviews, fakeTenantTransaction(), AttemptMemory.disabled())
 
     private val user = UUID.randomUUID()
 
@@ -102,7 +103,8 @@ class AttemptUseCaseTest {
                 override fun findInProgress(userId: UUID) =
                     if (checked) repository.findInProgress(userId) else null.also { checked = true }
             }
-            val racingUseCase = AttemptUseCase(racing, catalog, reviews, fakeTenantTransaction())
+            val racingUseCase =
+                AttemptUseCase(racing, catalog, reviews, fakeTenantTransaction(), AttemptMemory.disabled())
 
             assertThatThrownBy { racingUseCase.start(DeliveryCriteria(), discardInProgress = false) }
                 .isInstanceOfSatisfying(AttemptInProgressException::class.java) {
@@ -164,6 +166,32 @@ class AttemptUseCaseTest {
 
             assertThat(result.isCorrect).isFalse()
             assertThat(result.correctChoiceId).isEqualTo(quizzes[0].correct())
+        }
+
+        @Test
+        @DisplayName("複数選択は、すべての正解を過不足なく選んだときだけ正解になる")
+        fun multipleCorrectChoicesRequireExactMatch() {
+            val multi = catalog.add("複数正解の問題", correctCount = 2)
+            val attempt = useCase.start(DeliveryCriteria(), discardInProgress = false)
+            val c1 = multi.choices[0].id
+            val c2 = multi.choices[1].id
+            val wrong = multi.choices[2].id
+
+            // 片方だけでは不正解
+            val partial = useCase.answer(attempt.id, multi.id, listOf(c1))
+            assertThat(partial.isCorrect).isFalse()
+            assertThat(partial.correctChoiceIds).containsExactlyInAnyOrder(c1, c2)
+
+            // 正解 2 つ + 不正解 1 つでも不正解
+            val attempt2 = useCase.start(DeliveryCriteria(), discardInProgress = true)
+            val extra = useCase.answer(attempt2.id, multi.id, listOf(c1, c2, wrong))
+            assertThat(extra.isCorrect).isFalse()
+
+            // 正解 2 つをちょうど選べば正解（順序は問わない）
+            val attempt3 = useCase.start(DeliveryCriteria(), discardInProgress = true)
+            val exact = useCase.answer(attempt3.id, multi.id, listOf(c2, c1))
+            assertThat(exact.isCorrect).isTrue()
+            assertThat(exact.correctChoiceIds).containsExactlyInAnyOrder(c1, c2)
         }
 
         @Test
