@@ -43,6 +43,11 @@ resource "aws_apigatewayv2_integration" "wake" {
       sub    = "$context.authorizer.jwt.claims.sub"
     })
   }
+
+  # integration_subtype 変更で作り直す際、ルートが古い統合を参照したままだと削除が 409 で失敗するため先に新しく作る
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 # ANY /api/{proxy+} より先に当たる。ほかのメソッドの /api/wake は quiz-service に届き、404 になる
