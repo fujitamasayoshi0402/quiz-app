@@ -4,8 +4,8 @@
 #                                                                                                            └ Aurora（Data API）
 #
 # - タスクが止まっていても届くよう、API Gateway が Step Functions を直接起動する。quiz-service を通らない
-# - **ログインした人だけが起こせる。** アクセストークンは API Gateway が確かめる（JWT の認可）。quiz-service と同じく、発行者と、web とモバイルアプリのクライアントを見る（モバイルは DEV-209）。
-#   誰でもサインアップできるため、起こせる人は絞らない。起こしても、使われなければ止まる（idle_stop.tf）
+# - **許可した利用者だけが起こせる（DEV-229）。** アクセストークンは API Gateway が確かめ（JWT の認可。web とモバイルの両方）、
+#   JWT の `sub` を Step Functions に渡す。許可一覧（`var.wake_allowed_subs`）に含まれなければ起こさずに断り、StartSyncExecution で即座に画面へ返す
 # - 何度呼ばれても、タスクは 1 つより増えない。止まっているときだけ起こす
 # - 流量の上限は、ほかの API より低くする（api.tf の route_settings）。叩き続けても、費用はタスク 1 つ分を超えない
 # - 電話から起こすとき（DEV-152）も、同じステートマシンを呼ぶ
@@ -32,11 +32,16 @@ resource "aws_apigatewayv2_integration" "wake" {
 
   api_id              = aws_apigatewayv2_api.this.id
   integration_type    = "AWS_PROXY"
-  integration_subtype = "StepFunctions-StartExecution"
+  integration_subtype = "StepFunctions-StartSyncExecution"
   credentials_arn     = aws_iam_role.wake_api[0].arn
 
   request_parameters = {
     StateMachineArn = aws_sfn_state_machine.wake[0].arn
+    # source = "api" を添え、電話（DEV-152）など IAM 認証で直接呼ぶ経路と区別する
+    Input = jsonencode({
+      source = "api"
+      sub    = "$context.authorizer.jwt.claims.sub"
+    })
   }
 }
 
@@ -52,7 +57,8 @@ resource "aws_apigatewayv2_route" "wake" {
 }
 
 locals {
-  wake_route_key = "POST /api/wake"
+  wake_route_key            = "POST /api/wake"
+  wake_allowed_subs_jsonata = "[${join(",", [for s in var.wake_allowed_subs : "'${s}'"])}]"
 
   wake_start_service = {
     Type      = "Task"
@@ -88,10 +94,23 @@ resource "aws_sfn_state_machine" "wake" {
   role_arn = aws_iam_role.wake[0].arn
 
   definition = jsonencode({
-    Comment       = "止まっている quiz-service を起こす。動いていれば何もしない"
+    Comment       = "止まっている quiz-service を起こす。動いていれば何もしない。API 経由は許可した sub だけ通す"
     QueryLanguage = "JSONata"
-    StartAt       = "DescribeService"
+    StartAt       = "IsAllowed"
     States = {
+      IsAllowed = {
+        Type = "Choice"
+        Choices = [{
+          Condition = "{% $not($exists($states.input.source) and $states.input.source = 'api') or ($exists($states.input.sub) and $states.input.sub in ${local.wake_allowed_subs_jsonata}) %}"
+          Next      = "DescribeService"
+        }]
+        Default = "NotAllowed"
+      }
+      NotAllowed = {
+        Type  = "Fail"
+        Error = "NotAllowed"
+        Cause = "このアカウントではサーバーを起動できません"
+      }
       DescribeService = {
         Type      = "Task"
         Resource  = "arn:aws:states:::aws-sdk:ecs:describeServices"
@@ -219,7 +238,7 @@ resource "aws_iam_role_policy" "wake_api" {
     Version = "2012-10-17"
     Statement = [{
       Effect   = "Allow"
-      Action   = "states:StartExecution"
+      Action   = "states:StartSyncExecution"
       Resource = aws_sfn_state_machine.wake[0].arn
     }]
   })

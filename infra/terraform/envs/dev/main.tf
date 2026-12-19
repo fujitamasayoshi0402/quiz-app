@@ -184,6 +184,9 @@ module "quiz_service" {
     secret_arn  = local.app_database.master_user_secret_arn
   }
 
+  # 自分のアカウント（tfvars）と、デプロイ後のスモークテストの利用者だけが起こせる（DEV-229）
+  wake_allowed_subs = distinct(compact(concat(var.wake_allowed_subs, [module.auth.smoke_user_sub])))
+
   image_tag = var.quiz_service_image_tag
 
   # 0.25 vCPU と Fargate Spot（DEV-182）。dev は止まっても困らない。
