@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WAKE_REQUESTED_KEY, onWakeStarted, reachedBackend, resumeWake, wakeBackend } from "./wake";
 
-function response(status: number, contentType = "application/json") {
-  return { ok: status >= 200 && status < 300, headers: new Headers({ "content-type": contentType }) };
+function response(status: number, contentType = "application/json", body?: unknown) {
+  return {
+    ok: status >= 200 && status < 300,
+    headers: new Headers({ "content-type": contentType }),
+    ...(body === undefined ? {} : { json: () => Promise.resolve(body) }),
+  };
 }
 
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -71,6 +75,30 @@ describe("wakeBackend", () => {
 
     await expect(result).resolves.toBe("failed");
     expect(probe).not.toHaveBeenCalled();
+  });
+
+  it("許可されていないアカウントで StartSyncExecution が FAILED を返したら、HTTP 200 でも待たずに failed（DEV-229）", async () => {
+    const probe = vi.fn(reached);
+    const memory = memoryStorage();
+    const result = wakeBackend({
+      storage: memory,
+      request: () => Promise.resolve(response(200, "application/json", { status: "FAILED", error: "NotAllowed" })),
+      probe,
+    });
+
+    await expect(result).resolves.toBe("failed");
+    expect(probe).not.toHaveBeenCalled();
+    expect(memory.getItem(WAKE_REQUESTED_KEY)).toBeNull();
+  });
+
+  it("StartSyncExecution が SUCCEEDED を返したら、届くまで待って ready", async () => {
+    const result = wakeBackend({
+      storage,
+      request: () => Promise.resolve(response(200, "application/json", { status: "SUCCEEDED" })),
+      probe: reached,
+    });
+
+    await expect(result).resolves.toBe("ready");
   });
 
   it("待っている間に呼ばれても、起こすのは 1 回", async () => {

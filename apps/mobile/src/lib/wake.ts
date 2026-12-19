@@ -24,9 +24,12 @@ export function reachedBackend(response: Pick<Response, "ok" | "headers">): bool
   return response.ok || (response.headers.get("content-type")?.startsWith("application/problem+json") ?? false);
 }
 
+/** API Gateway の StepFunctions-StartSyncExecution は、Step Functions が Fail しても HTTP 200 で status: FAILED を返す */
+type WakeResponse = Pick<Response, "ok"> & { json?: () => Promise<unknown> };
+
 type WakeOptions = {
   /** 起こす要求（`POST /api/wake`） */
-  request: () => Promise<Pick<Response, "ok">>;
+  request: () => Promise<WakeResponse>;
   /** 届いたかを確かめる要求（`PROBE_PATH`） */
   probe: () => Promise<Pick<Response, "ok" | "headers">>;
   intervalMs?: number;
@@ -64,9 +67,20 @@ export function wakeBackend(options: WakeOptions): Promise<WakeResult> {
   return wake;
 }
 
+async function isExecutionFailed(response: WakeResponse): Promise<boolean> {
+  if (typeof response.json !== "function") return false;
+  try {
+    const body: unknown = await response.json();
+    return typeof body === "object" && body !== null && (body as { status?: unknown }).status === "FAILED";
+  } catch {
+    return false;
+  }
+}
+
 async function run({ request, probe, intervalMs = 10_000, timeoutMs = 5 * 60_000, onReady }: WakeOptions) {
   try {
-    if (!(await request()).ok) return "failed";
+    const response = await request();
+    if (!response.ok || (await isExecutionFailed(response))) return "failed";
   } catch {
     return "failed";
   }

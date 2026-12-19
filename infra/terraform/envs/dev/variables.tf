@@ -23,6 +23,12 @@ variable "alarm_email" {
   type        = string
 }
 
+variable "wake_allowed_subs" {
+  description = "止まっている dev を画面（POST /api/wake）から起こせる利用者の sub（Cognito の JWT の sub）。公開リポジトリに載せない"
+  type        = list(string)
+  default     = []
+}
+
 variable "database_restore" {
   description = <<-EOT
     Aurora をバックアップから戻すとき（Runbook「Aurora のデータを戻す」）。null なら、戻したクラスタを置かない。

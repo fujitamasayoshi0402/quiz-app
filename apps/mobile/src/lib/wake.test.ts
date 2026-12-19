@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentWake, onWakeStarted, reachedBackend, wakeBackend } from "./wake";
 
-function response(status: number, contentType = "application/json") {
-  return { ok: status >= 200 && status < 300, headers: new Headers({ "content-type": contentType }) };
+function response(status: number, contentType = "application/json", body?: unknown) {
+  return {
+    ok: status >= 200 && status < 300,
+    headers: new Headers({ "content-type": contentType }),
+    ...(body === undefined ? {} : { json: () => Promise.resolve(body) }),
+  };
 }
 
 const stopped = () => Promise.resolve(response(500));
@@ -63,6 +67,17 @@ describe("wakeBackend", () => {
     await expect(wakeBackend({ request: () => Promise.reject(new TypeError("offline")), probe })).resolves.toBe(
       "failed",
     );
+    expect(probe).not.toHaveBeenCalled();
+  });
+
+  it("許可されていないアカウントで StartSyncExecution が FAILED を返したら、HTTP 200 でも待たずに failed（DEV-229）", async () => {
+    const probe = vi.fn(reached);
+    await expect(
+      wakeBackend({
+        request: () => Promise.resolve(response(200, "application/json", { status: "FAILED", error: "NotAllowed" })),
+        probe,
+      }),
+    ).resolves.toBe("failed");
     expect(probe).not.toHaveBeenCalled();
   });
 

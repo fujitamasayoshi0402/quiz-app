@@ -49,8 +49,11 @@ export const WAKE_REQUESTED_KEY = "wake-requested-at";
 
 type WakeStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
+/** API Gateway の StepFunctions-StartSyncExecution は、Step Functions が Fail しても HTTP 200 で status: FAILED を返す */
+type WakeResponse = Pick<Response, "ok"> & { json?: () => Promise<unknown> };
+
 type WakeOptions = Partial<WaitOptions> & {
-  request?: () => Promise<Pick<Response, "ok">>;
+  request?: () => Promise<WakeResponse>;
   storage?: WakeStorage | null;
   /** 使えるようになったときに 1 回だけ呼ぶ。画面に案内がいくつ並んでも、読み込み直すのは 1 回にする */
   onReady?: () => unknown;
@@ -102,10 +105,21 @@ export function resumeWake(options: WakeOptions = {}): Promise<WakeResult> | nul
   return start(() => wait({ ...options, timeoutMs: remainingMs }), storage);
 }
 
+async function isExecutionFailed(response: WakeResponse): Promise<boolean> {
+  if (typeof response.json !== "function") return false;
+  try {
+    const body: unknown = await response.json();
+    return typeof body === "object" && body !== null && (body as { status?: unknown }).status === "FAILED";
+  } catch {
+    return false;
+  }
+}
+
 async function run(options: WakeOptions, storage: WakeStorage | null): Promise<WakeResult> {
   const { request = () => fetch("/api/wake", { method: "POST" }) } = options;
   try {
-    if (!(await request()).ok) return "failed";
+    const response = await request();
+    if (!response.ok || (await isExecutionFailed(response))) return "failed";
   } catch {
     return "failed";
   }

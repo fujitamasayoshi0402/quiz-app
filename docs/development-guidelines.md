@@ -1357,13 +1357,14 @@ API が使えるまで 1.5〜2 分かかる（DEV-182 で、0.25 vCPU の Spot �
 
 ```
 画面「サーバーを起動する」→ web の proxy（アクセストークンを付ける）→ API Gateway の POST /api/wake
-  → JWT の認可（Cognito。発行者と、web かモバイルアプリのクライアント）→ Step Functions → 止まっていれば ECS の UpdateService（タスク数 1）
-                                                                        と、Aurora に SELECT 1（Data API）を同時に
+  → JWT の認可（Cognito。発行者と、web かモバイルアプリのクライアント）
+  → Step Functions（StartSyncExecution。API 経由なら JWT の sub を確かめる）→ 止まっていれば ECS の UpdateService（タスク数 1）
+                                                                              と、Aurora に SELECT 1（Data API）を同時に
 画面は 10 秒おきに /api/me/tenants を読み、バックエンドに届いたら読み込みをやり直す（5 分で諦める）
 ```
 
 - タスクが止まっていても届くよう、API Gateway が Step Functions を直接起動する。quiz-service を通らず、Lambda もない
-- **ログインした人なら誰でも起こせる。** 誰でもサインアップできるため、絞っても意味が薄い。起こしても、使われなければ止まる
+- **許可したアカウント（`wake_allowed_subs`）だけが起こせる（DEV-229）。** API Gateway の統合から JWT の `sub` を `StepFunctions-StartSyncExecution` で渡し、許可一覧（`envs/dev` の `terraform.tfvars` で渡すものと、スモークテストの利用者）に含まれなければ起こさずに `FAILED` で終える。画面は `FAILED` を受けて待たずに「起動できませんでした」と出す（デモのアカウントや他のアカウントでは起こせない）
 - 何度押されても、タスクは 1 つより増えない。流量の上限はほかの API より低い（1 件/秒、バースト 5）
 - **押したあとは、5 分の間ボタンを出さず、起動中を出す**（DEV-211。`lib/wake.ts`）。頼んだ時刻をブラウザ（`localStorage`）に覚え、読み込み直したときと別のタブでは、起こさずに続きを待つ。同じ画面に並んだ案内も、起動中を共有する。
   別の端末や別の人が起こしたことは分からないが、そこで押しても害はない（サーバーに起動中かを問い合わせる口は足さない）
