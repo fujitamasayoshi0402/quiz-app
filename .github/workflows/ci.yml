@@ -459,9 +459,9 @@ jobs:
       - name: 整形（terraform fmt）
         run: terraform fmt -check -recursive -diff infra/terraform
 
-      # アラームと予算の知らせを日本語にする Lambda（DEV-214）。依存を持たず、Terraform が zip にして載せる
-      - name: アラームのメールの組み立てのテスト
-        run: node --test 'infra/terraform/modules/alarms/mailer/*.test.mjs'
+      # アラームと予算の知らせを日本語にする Lambda（DEV-214）と起こす口の認可の Lambda（DEV-229）のテスト
+      - name: Lambda（Terraform 管理）のテスト
+        run: node --test 'infra/terraform/modules/alarms/mailer/*.test.mjs' 'infra/terraform/modules/quiz-service/wake_api/*.test.mjs'
 
       # backend は初期化しない。認証なしで、構文・型・参照の誤りだけを見る
       - name: 検証（terraform validate）
