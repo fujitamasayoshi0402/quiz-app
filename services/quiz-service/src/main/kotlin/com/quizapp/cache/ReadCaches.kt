@@ -72,6 +72,11 @@ class ReadCache<K : Any, V : Any> internal constructor(
 ) {
     fun get(key: K): V? = if (cache == null) load(key) else cache.get(key).orElse(null)
 
+    /** 読んだ値を持たせる。別の読み込みのついでに読めたもの（DEV-257）。メモリに持たない設定では何もしない */
+    fun put(key: K, value: V?) {
+        cache?.put(key, Optional.ofNullable(value))
+    }
+
     /**
      * 消す。**トランザクションの中なら、終わったときにもう一度消す。**
      *

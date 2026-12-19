@@ -27,12 +27,18 @@ import java.util.UUID
 class PlayableContentCache(
     query: PlayableCategoryQuery,
     figures: FigureRepository,
-    quizzes: QuizRepository,
+    private val quizzes: QuizRepository,
     tenantTransaction: TenantTransaction,
     caches: ReadCaches,
 ) {
+    /**
+     * カテゴリの一覧。読むときに、各カテゴリの出題の候補もまとめて読んでおく（DEV-257）。
+     * デプロイでタスクが替わった直後でも、一覧を開いたあとの「始める」が DB を待たないようにする
+     */
     private val categories = caches.refreshing<UUID, List<PlayableCategory>> { tenantId ->
-        TenantContext.within(tenantId) { tenantTransaction.execute { query.findAll() } }
+        TenantContext.within(tenantId) {
+            tenantTransaction.execute { query.findAll().also { warmCandidates(tenantId, it) } }
+        }
     }
 
     private val figureKinds = caches.refreshing<Pair<UUID, UUID>, FigureKind> { (tenantId, figureId) ->
@@ -49,6 +55,16 @@ class PlayableContentCache(
 
     /** 止めると（テスト）、毎回 DB を読む。そのときは「始める」も DB で行う */
     val enabled: Boolean = caches.enabled
+
+    /**
+     * カテゴリだけを指定した候補（「まずは5問」や、難易度を選ばずに始めるとき）を、1 本の SQL で読んで持つ。
+     * 全カテゴリの候補は [QuizRepository.findPublishedCandidates] と同じ並びで返るので、カテゴリで分けても並びは変わらない
+     */
+    private fun warmCandidates(tenantId: UUID, playable: List<PlayableCategory>) {
+        if (!enabled) return
+        val byCategory = quizzes.findPublishedCandidates(null, null, null).groupBy { it.categoryId }
+        playable.forEach { candidates.put(CandidateKey(tenantId, it.id, null, null), byCategory[it.id].orEmpty()) }
+    }
 
     fun categories(): List<PlayableCategory> = categories.get(TenantContext.require()).orEmpty()
 
