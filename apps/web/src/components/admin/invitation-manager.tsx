@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Check, Copy } from "lucide-react";
 import { useViewing } from "@/components/admin/admin-guard";
+import { MemberList } from "@/components/admin/member-list";
 import { ApiErrorAlert } from "@/components/api-error-alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,7 @@ export function InvitationManager({ slug }: { slug: string }) {
       <NewInvitationForm slug={slug} onCreated={setCreated} />
       {created && <CreatedInvitation created={created} onClose={() => setCreated(null)} />}
       <OpenInvitations slug={slug} />
+      <MemberList slug={slug} />
     </div>
   );
 }

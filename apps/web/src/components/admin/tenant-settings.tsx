@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { ApiErrorAlert } from "@/components/api-error-alert";
 import {
   AlertDialog,
@@ -66,6 +67,13 @@ export function TenantSettings({ slug }: { slug: string }) {
             このテナントは、利用者が作ったテナントのため公開できません。参加してほしい人は、招待してください。
           </p>
         )}
+        <p className="text-sm text-muted-foreground">
+          参加しているメンバーの確認や除外は{" "}
+          <Link href={`/t/${slug}/admin/invitations`} className="underline underline-offset-4 hover:text-foreground">
+            招待
+          </Link>{" "}
+          画面から行えます。
+        </p>
       </CardContent>
     </Card>
   );

@@ -63,6 +63,7 @@ import {
   SlackWebhookResponse,
   StudyDays,
   TenantCreationResponse,
+  TenantMemberResponse,
   TenantSettingsResponse,
   Trash
 } from './model';
@@ -3164,6 +3165,184 @@ export const useRevokeInvitation = <TError = ProblemDetail,
         TContext
       > => {
       return useMutation(getRevokeInvitationMutationOptions(options), queryClient);
+    }
+
+export const getListTenantMembersUrl = (slug: string,) => {
+
+
+
+
+  return `/api/t/${slug}/admin/members`
+}
+
+/**
+ * @summary テナントに所属しているメンバーの一覧
+ */
+export const listTenantMembers = async (slug: string, options?: Parameters<typeof apiFetch>[1]): Promise<TenantMemberResponse[]> => {
+
+  return apiFetch<TenantMemberResponse[]>(getListTenantMembersUrl(slug),
+  {
+    ...options,
+    method: 'GET'
+
+    ,
+    schema: zod.array(TenantMemberResponse)
+  }
+);}
+
+
+
+
+
+export const getListTenantMembersQueryKey = (slug: string,) => {
+    return [
+    `/api/t/${slug}/admin/members`
+    ] as const;
+    }
+
+
+export const getListTenantMembersQueryOptions = <TData = Awaited<ReturnType<typeof listTenantMembers>>, TError = ProblemDetail>(slug: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTenantMembers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListTenantMembersQueryKey(slug);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listTenantMembers>>> = ({ signal }) => listTenantMembers(slug, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: slug !== null && slug !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listTenantMembers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListTenantMembersQueryResult = NonNullable<Awaited<ReturnType<typeof listTenantMembers>>>
+export type ListTenantMembersQueryError = ProblemDetail
+
+
+export function useListTenantMembers<TData = Awaited<ReturnType<typeof listTenantMembers>>, TError = ProblemDetail>(
+ slug: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTenantMembers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listTenantMembers>>,
+          TError,
+          Awaited<ReturnType<typeof listTenantMembers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListTenantMembers<TData = Awaited<ReturnType<typeof listTenantMembers>>, TError = ProblemDetail>(
+ slug: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTenantMembers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listTenantMembers>>,
+          TError,
+          Awaited<ReturnType<typeof listTenantMembers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListTenantMembers<TData = Awaited<ReturnType<typeof listTenantMembers>>, TError = ProblemDetail>(
+ slug: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTenantMembers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary テナントに所属しているメンバーの一覧
+ */
+
+export function useListTenantMembers<TData = Awaited<ReturnType<typeof listTenantMembers>>, TError = ProblemDetail>(
+ slug: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTenantMembers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListTenantMembersQueryOptions(slug,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRemoveTenantMemberUrl = (slug: string,
+    userId: string,) => {
+
+
+
+
+  return `/api/t/${slug}/admin/members/${userId}`
+}
+
+/**
+ * @summary テナントからメンバーを外す。そのテナントでの回答の履歴とランキングへの参加も消す
+ */
+export const removeTenantMember = async (slug: string,
+    userId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getRemoveTenantMemberUrl(slug,userId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemoveTenantMemberMutationKey = () => ['removeTenantMember'] as const;
+
+export const getRemoveTenantMemberMutationOptions = <TError = ProblemDetail,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeTenantMember>>, TError,RemoveTenantMemberMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeTenantMember>>, TError,RemoveTenantMemberMutationVariables, TContext> => {
+
+const mutationKey = getRemoveTenantMemberMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeTenantMember>>, RemoveTenantMemberMutationVariables> = (props) => {
+          const {slug,userId} = props ?? {};
+
+          return  removeTenantMember(slug,userId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveTenantMemberMutationResult = NonNullable<Awaited<ReturnType<typeof removeTenantMember>>>
+
+    export type RemoveTenantMemberMutationError = ProblemDetail
+    export type RemoveTenantMemberMutationVariables = {slug: string;userId: string}
+
+    /**
+ * @summary テナントからメンバーを外す。そのテナントでの回答の履歴とランキングへの参加も消す
+ */
+export const useRemoveTenantMember = <TError = ProblemDetail,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeTenantMember>>, TError,RemoveTenantMemberMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removeTenantMember>>,
+        TError,
+        RemoveTenantMemberMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemoveTenantMemberMutationOptions(options), queryClient);
     }
 
 export const getRemoveSlackWebhookUrl = (slug: string,) => {
