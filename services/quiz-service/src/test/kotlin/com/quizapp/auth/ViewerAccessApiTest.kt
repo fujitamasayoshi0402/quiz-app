@@ -48,6 +48,8 @@ class ViewerAccessApiTest {
         private val HIDDEN_FROM_VIEWERS = mapOf(
             "GET /api/t/{slug}/admin/invitations" to
                 "招待した人のメールアドレスが載る。共有のアカウントで見に来た人に、ほかの人のアドレスを見せない",
+            "GET /api/t/{slug}/admin/members" to
+                "所属している人の名前やメールアドレスが載る。共有のアカウントで見に来た人に、ほかの人の情報を見せない",
         )
     }
 
@@ -133,11 +135,16 @@ class ViewerAccessApiTest {
     @Test
     @DisplayName("見学者に見せない画面は 403 で、見学では見られないと伝える")
     fun viewerCannotReadHiddenScreen() {
-        mockMvc.get("/api/t/${tenant.slug}/admin/invitations") {
-            header("Authorization", TestAuth.bearer(viewer))
-        }.andExpect {
-            status { isForbidden() }
-            jsonPath("$.title") { value("見学では見られません") }
+        listOf(
+            "/api/t/${tenant.slug}/admin/invitations",
+            "/api/t/${tenant.slug}/admin/members",
+        ).forEach { path ->
+            mockMvc.get(path) {
+                header("Authorization", TestAuth.bearer(viewer))
+            }.andExpect {
+                status { isForbidden() }
+                jsonPath("$.title") { value("見学では見られません") }
+            }
         }
     }
 
@@ -170,6 +177,9 @@ class ViewerAccessApiTest {
                 header("Authorization", bearer)
             },
             mockMvc.delete("/api/t/${tenant.slug}/admin/quizzes/$quiz") {
+                header("Authorization", bearer)
+            },
+            mockMvc.delete("/api/t/${tenant.slug}/admin/members/${TestAuth.ADMIN}") {
                 header("Authorization", bearer)
             },
         ).forEach { result ->

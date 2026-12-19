@@ -76,8 +76,21 @@ test("管理者が公開したテナントに、未所属の人が一覧から�
     await expect(outsider.getByText("所属しているテナントがありません")).toBeVisible();
   });
 
-  await test.step("一覧からまた参加できる", async () => {
+  await test.step("一覧からまた参加でき、管理者がメンバー一覧から外せる", async () => {
     await outsider.getByRole("link", { name: "公開されているテナントを探す" }).click();
-    await expect(outsider.getByRole("button", { name: `${tenant.name} に参加する` })).toBeVisible();
+    await outsider.getByRole("button", { name: `${tenant.name} に参加する` }).click();
+    await expect(outsider).toHaveURL(new RegExp(`/t/${tenant.slug}/play$`));
+
+    await admin.goto(`/t/${tenant.slug}/admin/invitations`);
+    await expect(admin.getByText(users.outsider)).toBeVisible();
+    await admin.getByRole("row", { name: new RegExp(users.outsider) }).getByRole("button", { name: "外す" }).click();
+    const dialog = admin.getByRole("alertdialog");
+    await expect(dialog).toContainText("回答の履歴とランキングへの参加も消えます");
+    await dialog.getByRole("button", { name: "外す" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(admin.getByText(users.outsider)).toHaveCount(0);
+
+    await outsider.goto("/");
+    await expect(outsider.getByText("所属しているテナントがありません")).toBeVisible();
   });
 });
