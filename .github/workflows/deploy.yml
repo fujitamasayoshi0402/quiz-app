@@ -252,12 +252,12 @@ jobs:
 
       # ---- Lambda の zip を作る道具 ----
 
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         if: steps.plan.outputs.notification == 'true' || steps.plan.outputs.drafter == 'true'
         with:
           install_args: java
 
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         if: steps.plan.outputs.notification == 'true' || steps.plan.outputs.drafter == 'true'
 
       # ---- notification-service（quiz-service より先に載せる） ----
@@ -390,7 +390,7 @@ jobs:
         env:
           AMPLIFY_APP_ID: ${{ vars.AMPLIFY_APP_ID }}
 
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         if: steps.plan.outputs.backend == 'true' || steps.plan.outputs.frontend == 'true'
         with:
           install_args: node npm:newman
