@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { needsRefresh, parseSession, sessionFrom } from "./session";
+import { needsRefresh, parseSession, sessionFrom, subjectOf } from "./session";
 
 describe("needsRefresh", () => {
   const session = { accessToken: "a", refreshToken: "r", expiresAt: 10_000 };
@@ -48,5 +48,24 @@ describe("parseSession", () => {
 
   it.each([null, "", "{", "[]", JSON.stringify({ accessToken: "a" })])("形が違えば null（%s）", (raw) => {
     expect(parseSession(raw)).toBeNull();
+  });
+});
+
+describe("subjectOf", () => {
+  const token = (payload: unknown) => `header.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.signature`;
+
+  it("アクセストークンの sub を読む", () => {
+    expect(subjectOf(token({ sub: "3f6c2a4e-0b7d-4e1a-9f00-1c2d3e4f5a6b", exp: 1 }))).toBe(
+      "3f6c2a4e-0b7d-4e1a-9f00-1c2d3e4f5a6b",
+    );
+  });
+
+  it("sub がなければ null", () => {
+    expect(subjectOf(token({ exp: 1 }))).toBeNull();
+  });
+
+  it("JWT の形でなければ null", () => {
+    expect(subjectOf("opaque")).toBeNull();
+    expect(subjectOf("a.@@@.c")).toBeNull();
   });
 });

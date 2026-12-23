@@ -23,11 +23,11 @@ export default function TenantHome() {
   return (
     <Screen>
       <Stack.Screen options={{ title: tenant?.name ?? "" }} />
+      {/* 端末に置いた一覧があれば、読み直しに失敗してもそれを出す（DEV-234） */}
+      {categories.isError && <ErrorMessage error={categories.error} />}
       {categories.isPending ? (
         <Loading />
-      ) : categories.isError ? (
-        <ErrorMessage error={categories.error} />
-      ) : (
+      ) : !categories.data ? null : (
         <FlatList
           data={categories.data}
           keyExtractor={(category) => category.id}

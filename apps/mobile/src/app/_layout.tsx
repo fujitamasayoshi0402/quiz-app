@@ -2,13 +2,15 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Text } from "react-native";
 import { SlowRequestNotice } from "@/components/slow-request-notice";
 import { styles } from "@/components/ui";
 import { ApiError } from "@/lib/api/fetcher";
 import { AuthProvider, useAuth } from "@/lib/auth/auth-provider";
 import { EnvironmentProvider, useEnvironment } from "@/lib/environment-provider";
+import type { Environment } from "@/lib/environments";
+import { keepQueries, restoreQueries } from "@/lib/query-store";
 
 // ログインの画面から戻ったときに、開いていたブラウザの画面を閉じる
 WebBrowser.maybeCompleteAuthSession();
@@ -19,10 +21,27 @@ function shouldRetry(failureCount: number, error: unknown) {
   return failureCount < 2;
 }
 
-function Queries({ children }: { children: React.ReactNode }) {
-  const [queryClient] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: shouldRetry }, mutations: { retry: false } } }),
-  );
+/**
+ * ログインしていれば、端末に置いた一覧（テナントとカテゴリ）を最初の描画の前に戻し、読み直すたびに置き直す（DEV-234）。
+ * 開いたらすぐ選べる。デプロイの直後や dev が止まっているときも、一覧は待たない
+ */
+function Queries({
+  children,
+  stored,
+}: {
+  children: React.ReactNode;
+  stored: { environment: Environment; user: string } | null;
+}) {
+  const [queryClient] = useState(() => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: shouldRetry }, mutations: { retry: false } },
+    });
+    if (stored) restoreQueries(client, stored.environment, stored.user);
+    return client;
+  });
+  // 鍵（つなぐ先・ログインの状態・利用者）が変わると作り直すので、作ったときの値のまま置き続ける
+  const [keep] = useState(stored);
+  useEffect(() => (keep ? keepQueries(queryClient, keep.environment, keep.user) : undefined), [queryClient, keep]);
   return (
     <QueryClientProvider client={queryClient}>
       {children}
@@ -33,12 +52,17 @@ function Queries({ children }: { children: React.ReactNode }) {
 
 /**
  * ログインの状態か、つなぐ先が変わると、取ったものを捨てる。残すと、前の利用者の応答が次の利用者の画面に出る（web と同じ）。
- * つなぐ先が替わると、同じ URL の応答でも別の環境のものになる（DEV-208）
+ * つなぐ先が替わると、同じ URL の応答でも別の環境のものになる（DEV-208）。利用者が替わったときも捨てる
  */
 function SignedInQueries({ children }: { children: React.ReactNode }) {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
   const { environment } = useEnvironment();
-  return <Queries key={`${environment.name}:${status}`}>{children}</Queries>;
+  const stored = status === "signedIn" && user ? { environment, user } : null;
+  return (
+    <Queries key={`${environment.name}:${status}:${user ?? ""}`} stored={stored}>
+      {children}
+    </Queries>
+  );
 }
 
 export default function RootLayout() {

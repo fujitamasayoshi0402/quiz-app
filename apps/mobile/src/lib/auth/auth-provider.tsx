@@ -2,7 +2,7 @@ import * as AuthSession from "expo-auth-session";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { useEnvironment } from "@/lib/environment-provider";
 import { completeSignIn, loadSession, onSessionChange, redirectUri, scopes, signOut } from "./client";
-import type { Session } from "./session";
+import { type Session, subjectOf } from "./session";
 
 type Auth = {
   /** loading は、端末からまだ読んでいない */
@@ -10,6 +10,8 @@ type Auth = {
   /** ログインの画面を開ける状態か。Cognito の設定を読み終えるまでは開けない */
   ready: boolean;
   error: string | null;
+  /** ログインしている利用者（アクセストークンの sub）。端末に置いた一覧を、その人にだけ戻すのに使う（DEV-234） */
+  user: string | null;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
 };
@@ -52,7 +54,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [environment, request, promptAsync]);
 
   const status = session === undefined ? "loading" : session ? "signedIn" : "signedOut";
-  return <AuthContext value={{ status, ready: request !== null, error, signIn, signOut }}>{children}</AuthContext>;
+  const user = session ? subjectOf(session.accessToken) : null;
+  return (
+    <AuthContext value={{ status, ready: request !== null, error, user, signIn, signOut }}>{children}</AuthContext>
+  );
 }
 
 export function useAuth(): Auth {

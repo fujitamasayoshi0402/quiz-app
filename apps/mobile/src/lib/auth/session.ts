@@ -59,3 +59,21 @@ export function parseSession(raw: string | null): Session | null {
   }
   return null;
 }
+
+/**
+ * アクセストークンの利用者（`sub`）。端末に置いた一覧を、別の利用者の画面に出さないために使う（DEV-234）。
+ *
+ * 署名は確かめない。トークンは自分で Cognito から受け取ったもので、確かめるのはバックエンドの役目。読めなければ null
+ */
+export function subjectOf(accessToken: string): string | null {
+  const payload = accessToken.split(".")[1];
+  if (!payload) return null;
+  try {
+    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const value: unknown = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "=")));
+    const sub = typeof value === "object" && value !== null ? (value as { sub?: unknown }).sub : undefined;
+    return typeof sub === "string" && sub !== "" ? sub : null;
+  } catch {
+    return null;
+  }
+}
