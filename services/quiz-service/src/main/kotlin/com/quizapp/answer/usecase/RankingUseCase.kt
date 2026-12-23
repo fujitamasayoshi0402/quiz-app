@@ -5,6 +5,7 @@ import com.quizapp.answer.domain.RankedScore
 import com.quizapp.answer.domain.RankingName
 import com.quizapp.answer.domain.RankingPeriod
 import com.quizapp.answer.domain.RankingRepository
+import com.quizapp.answer.domain.SharedAccountRankingException
 import com.quizapp.answer.domain.TenantMembers
 import com.quizapp.auth.UserContext
 import com.quizapp.tenant.TenantTransaction
@@ -41,12 +42,14 @@ class RankingUseCase(
                 name = repository.findName(me),
                 // 表の外（下位）にいても、自分の順位は分かるようにする
                 entry = scores.firstOrNull { it.userId == me }?.toEntry(me),
+                canParticipate = !UserContext.isShared(),
             ),
         )
     }
 
-    /** 参加する。参加していれば名前を変える。 */
+    /** 参加する。参加していれば名前を変える。共有のアカウント（デモ）は参加できない（DEV-254） */
     fun participate(name: String): Participation = tenantTransaction.execute {
+        if (UserContext.isShared()) throw SharedAccountRankingException()
         val rankingName = RankingName.of(name)
         repository.participate(UserContext.require(), rankingName)
         Participation(rankingName.value)
@@ -91,7 +94,13 @@ data class RankingEntry(
  * 自分の参加の状態。
  *
  * [name] が null なら参加していない。参加していても、期間内に 1 問も解いていなければ [entry] は null。
+ * [canParticipate] が false なら参加できない（共有のアカウント。DEV-254）。画面は参加の欄の代わりに理由を出す
  */
-data class MyRanking(val name: String?, val entry: RankingEntry?)
+data class MyRanking(
+    val name: String?,
+    val entry: RankingEntry?,
+    @get:Schema(description = "参加できるか。共有のアカウント（デモ）は false")
+    val canParticipate: Boolean,
+)
 
 data class Participation(val name: String)

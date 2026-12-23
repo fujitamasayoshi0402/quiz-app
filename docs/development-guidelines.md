@@ -919,7 +919,7 @@ dev だけのもの（2 つ目のテナント、所属の数を試す利用者�
 
 **見に来た人が試すための、共有のデモのアカウント**（`demo@example.com`）も入る（DEV-104）。デモのテナントの見学者で、クイズを解けて、管理画面を読める。クイズは変えられない（[ADR-0035](adr/0035-let-shared-demo-account-view-admin-screens-read-only.md)）。
 スモークテストの管理者と同じく、メールアドレスだけで登録してあり、同じアドレスの Cognito の利用者（Terraform が作る）が最初にログインしたときに結び付く。
-共有のアカウントなので、回答の履歴とランキングへの参加は、見た人同士で共有される。
+共有のアカウントなので、回答の履歴は見た人同士で共有される。**ランキングには参加できず、10 分以上答えていない解きかけは、次に始めたときに破棄する**（`core.users.shared`。[ADR-0029 の追記](adr/0029-let-visitors-sign-in-as-shared-demo-account-without-login-screen.md#追記dev-254)）。
 **テナントは作れない**（`core.users.shared`。[ADR-0028](adr/0028-let-signed-in-users-create-their-own-tenant.md)）。管理を試すには、自分のアカウントでサインアップする。
 
 同じ内容を何度流しても増えない。repeatable マイグレーションは**内容を変えるたびに再実行される**ため、

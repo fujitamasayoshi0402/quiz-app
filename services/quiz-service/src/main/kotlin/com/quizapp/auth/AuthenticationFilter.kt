@@ -25,8 +25,8 @@ class AuthenticationFilter(private val authenticator: Authenticator) : OncePerRe
     ) {
         try {
             authenticator.authenticate(request)?.let {
-                UserContext.set(CurrentUser(it))
-                LogContext.putUser(it)
+                UserContext.set(CurrentUser(it.id, shared = it.shared))
+                LogContext.putUser(it.id)
             }
             filterChain.doFilter(request, response)
         } finally {

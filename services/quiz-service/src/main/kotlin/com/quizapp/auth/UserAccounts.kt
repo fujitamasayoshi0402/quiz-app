@@ -13,7 +13,7 @@ import java.util.UUID
  */
 interface UserAccounts {
 
-    fun findIdByExternalId(externalId: String): UUID?
+    fun findByExternalId(externalId: String): UserAccount?
 
     /** 利用者の確認済みのメールアドレス。認証基盤で確認できていなければ null */
     fun emailOf(userId: UUID): String?
@@ -33,21 +33,29 @@ interface UserAccounts {
 }
 
 /**
- * 認証基盤の ID から利用者の ID への対応は、ログインした人のどの要求でも引く。**メモリに持つ**（ADR-0038）。
- * 一度結び付いたら変わらないため、読み直さない。結び付けたとき（[claimByEmail]、[create]）に消す
+ * アプリの利用者。
+ *
+ * [shared] は、見た人どうしで使い回す共有のアカウント（デモ。ADR-0029）か。シードで決め、動いている間は変えない
+ */
+data class UserAccount(val id: UUID, val shared: Boolean)
+
+/**
+ * 認証基盤の ID から利用者への対応は、ログインした人のどの要求でも引く。**メモリに持つ**（ADR-0038）。
+ * 一度結び付いたら変わらないため、読み直さない。結び付けたとき（[claimByEmail]、[create]）に消す。
+ * 共有のアカウントかどうか（`shared`）も一緒に持つ。DB を直接書き換えて変えたときは、タスクを起動し直すまで前の値のまま
  */
 @Component
 class UserAccountsJdbc(private val jdbcTemplate: JdbcTemplate, caches: ReadCaches) : UserAccounts {
 
-    private val ids = caches.stable<String, UUID> { externalId ->
+    private val accounts = caches.stable<String, UserAccount> { externalId ->
         jdbcTemplate.query(
-            "SELECT id FROM core.users WHERE external_id = ?",
-            { rs, _ -> rs.getObject("id", UUID::class.java) },
+            "SELECT id, shared FROM core.users WHERE external_id = ?",
+            { rs, _ -> UserAccount(rs.getObject("id", UUID::class.java), rs.getBoolean("shared")) },
             externalId,
         ).firstOrNull()
     }
 
-    override fun findIdByExternalId(externalId: String): UUID? = ids.get(externalId)
+    override fun findByExternalId(externalId: String): UserAccount? = accounts.get(externalId)
 
     override fun emailOf(userId: UUID): String? = jdbcTemplate.query(
         "SELECT email FROM core.users WHERE id = ?",
@@ -64,7 +72,7 @@ class UserAccountsJdbc(private val jdbcTemplate: JdbcTemplate, caches: ReadCache
         { rs, _ -> rs.getObject("id", UUID::class.java) },
         externalId,
         email,
-    ).firstOrNull().also { ids.forget(externalId) }
+    ).firstOrNull().also { accounts.forget(externalId) }
 
     override fun existsByEmail(email: String): Boolean = jdbcTemplate.queryForObject(
         "SELECT EXISTS (SELECT 1 FROM core.users WHERE lower(email) = lower(?))",
@@ -82,5 +90,5 @@ class UserAccountsJdbc(private val jdbcTemplate: JdbcTemplate, caches: ReadCache
         externalId,
         email,
         displayName,
-    ).firstOrNull().also { ids.forget(externalId) } ?: requireNotNull(findIdByExternalId(externalId))
+    ).firstOrNull().also { accounts.forget(externalId) } ?: requireNotNull(findByExternalId(externalId)).id
 }

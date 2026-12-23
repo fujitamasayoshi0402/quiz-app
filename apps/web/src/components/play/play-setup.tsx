@@ -23,6 +23,7 @@ import {
 import { type FeedbackMode, parseMode, rememberMode } from "@/lib/play/mode";
 import { countInRange, rangeOptions, toCriteria } from "@/lib/play/range";
 import { SCOPES } from "@/lib/play/scope";
+import { isSharedDemo } from "@/lib/tenant/shared-demo";
 
 const ORDERS = [
   { value: "random", label: "ランダム" },
@@ -125,8 +126,9 @@ export function PlaySetup({ slug }: { slug: string }) {
 
   // デモは共有のアカウントで、今日の復習はほかの見た人の回答から積まれる。初めて来た人には意味が伝わらないため、
   // 最初の画面は「まずは5問」とカテゴリに譲り、復習はいちばん下に共有だと添えて出す（DEV-236）。
-  // 中断中の挑戦は上に残す。勝手に破棄しない（DEV-224）
-  const sharedAccount = slug === "demo";
+  // 中断中の挑戦は上に残す。勝手に破棄しない（DEV-224）。ただし、前に来た人が解きかけてやめた挑戦は、
+  // サーバーが中断中として返さず、次に始めたときに破棄する（DEV-254）
+  const sharedAccount = isSharedDemo(slug);
 
   return (
     <div className="space-y-8">

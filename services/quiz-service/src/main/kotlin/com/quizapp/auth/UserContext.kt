@@ -28,8 +28,9 @@ enum class TenantRole {
  *
  * ロールはテナントごとに決まる。同じ人がテナント A では管理者、B では一般ユーザーになりうるため、
  * 利用者そのものではなくリクエスト単位で持つ。
+ * [shared] は共有のアカウント（デモ。ADR-0029）か。ランキングに載せない、放置された解きかけを片付けるなどに使う（DEV-254）
  */
-data class CurrentUser(val id: UUID, val role: TenantRole? = null)
+data class CurrentUser(val id: UUID, val role: TenantRole? = null, val shared: Boolean = false)
 
 /**
  * 現在のリクエストの利用者。
@@ -45,6 +46,9 @@ object UserContext {
     fun get(): CurrentUser? = holder.get()
 
     fun require(): UUID = holder.get()?.id ?: throw UserNotIdentifiedException()
+
+    /** 共有のアカウント（デモ）か。利用者を特定できていなければ false */
+    fun isShared(): Boolean = holder.get()?.shared == true
 
     fun clear() = holder.remove()
 }

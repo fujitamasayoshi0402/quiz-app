@@ -1,6 +1,7 @@
 package com.quizapp.answer.controller
 
 import com.quizapp.answer.domain.DuplicateRankingNameException
+import com.quizapp.answer.domain.SharedAccountRankingException
 import org.springframework.http.HttpStatus
 import org.springframework.http.ProblemDetail
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -19,4 +20,10 @@ class RankingExceptionHandler {
         HttpStatus.CONFLICT,
         "その名前は、このテナントですでに使われています",
     ).apply { title = "この名前は使えません" }
+
+    @ExceptionHandler(SharedAccountRankingException::class)
+    fun handleSharedAccount(): ProblemDetail = ProblemDetail.forStatusAndDetail(
+        HttpStatus.FORBIDDEN,
+        "共有のアカウントは、ランキングに参加できません。参加するときは、自分のアカウントでログインしてください",
+    ).apply { title = "ランキングに参加できません" }
 }

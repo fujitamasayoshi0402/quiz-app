@@ -45,7 +45,12 @@ class RankingJdbc(private val jdbcTemplate: NamedParameterJdbcTemplate) : Rankin
     }
 
     override fun findParticipantIds(): List<UUID> = jdbcTemplate.query(
-        "SELECT user_id FROM answer.ranking_entries",
+        // 共有のアカウント（デモ）は載せない（DEV-254）。参加を止める前に参加していた分も、ここで落とす
+        """
+        SELECT r.user_id FROM answer.ranking_entries r
+        JOIN core.users u ON u.id = r.user_id
+        WHERE NOT u.shared
+        """,
         emptyMap<String, Any>(),
     ) { rs, _ -> rs.getObject("user_id", UUID::class.java) }
 

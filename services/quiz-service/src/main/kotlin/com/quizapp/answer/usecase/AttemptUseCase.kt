@@ -15,6 +15,8 @@ import com.quizapp.quiz.domain.DeliveryScope
 import com.quizapp.tenant.TenantTransaction
 import io.swagger.v3.oas.annotations.media.Schema
 import org.springframework.stereotype.Service
+import java.time.Clock
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -30,8 +32,9 @@ class AttemptUseCase(
     private val reviews: ReviewUseCase,
     private val tenantTransaction: TenantTransaction,
     private val memory: AttemptMemory,
+    private val clock: Clock,
 ) {
-    private val starting = AttemptStart(repository, catalog, tenantTransaction, memory)
+    private val starting = AttemptStart(repository, catalog, tenantTransaction, memory, clock)
 
     /** 挑戦を始める（[AttemptStart]） */
     fun start(criteria: DeliveryCriteria, discardInProgress: Boolean): AttemptView =
@@ -40,18 +43,26 @@ class AttemptUseCase(
     /**
      * 中断中の挑戦。なければ null。
      *
-     * 読んだ結果をメモリにも持つ。起動の直後でも、出題の画面を開いたときに読んでおけば、そのあとの「始める」は DB を待たない
+     * 読んだ結果をメモリにも持つ。起動の直後でも、出題の画面を開いたときに読んでおけば、そのあとの「始める」は DB を待たない。
+     *
+     * **共有のアカウント（デモ）で、前に来た人が解きかけてやめた挑戦は見せない**（DEV-254）。次に始めたときに破棄する（[AttemptStart]）
      */
     fun current(): AttemptView? {
         val userId = UserContext.require()
         memory.awaitSaves(userId)
         val readStarted = memory.known(userId)
         val found = tenantTransaction.executeNullable {
-            repository.findInProgress(userId)?.let { it to view(it) }
+            repository.findInProgress(userId)?.let { attempt ->
+                val answers = repository.findAnswers(requireNotNull(attempt.id))
+                InProgress(attempt, view(attempt, answers), lastActivity(attempt, answers))
+            }
         }
-        memory.rememberRead(userId, readStarted, found?.first, found?.second?.answeredQuizIds?.size ?: 0)
-        return found?.second
+        val answeredCount = found?.view?.answeredQuizIds?.size ?: 0
+        memory.rememberRead(userId, readStarted, found?.attempt, answeredCount, found?.activeAt)
+        return found?.takeUnless { starting.leftOnSharedAccount(it.activeAt) }?.view
     }
+
+    private data class InProgress(val attempt: Attempt, val view: AttemptView, val activeAt: Instant?)
 
     fun resume(attemptId: UUID): AttemptView {
         memory.awaitSave(attemptId)
@@ -72,7 +83,7 @@ class AttemptUseCase(
         // 「始める」をメモリで返したとき、挑戦はまだ保存中のことがある。最初の問題を読んでいる間に、たいてい終わる
         memory.awaitSave(attemptId)
         val result = record(attemptId, quizId, choiceIds)
-        memory.answered(UserContext.require(), attemptId, result.answeredCount)
+        memory.answered(UserContext.require(), attemptId, result.answeredCount, clock.instant())
         return result
     }
 
@@ -166,7 +177,10 @@ class AttemptUseCase(
      * 引き直すことで、クイズが編集されて選択肢 ID が変わっていても、
      * 再開したクライアントは最新の ID を受け取る。
      */
-    private fun view(attempt: Attempt): AttemptView {
+    private fun view(
+        attempt: Attempt,
+        answers: List<Answer> = repository.findAnswers(requireNotNull(attempt.id)),
+    ): AttemptView {
         val deliverable = catalog.findDeliverable(attempt.quizIds).associateBy { it.id }
         // findDeliverable は順序を保証しない。出題順は挑戦が持っている
         val quizzes = attempt.quizIds.mapNotNull { deliverable[it] }.map(attempt::arrange)
@@ -176,7 +190,7 @@ class AttemptUseCase(
             status = attempt.status.label(),
             scope = attempt.scope.label(),
             quizzes = quizzes,
-            answeredQuizIds = repository.findAnswers(requireNotNull(attempt.id)).map { it.quizId },
+            answeredQuizIds = answers.map { it.quizId },
             excludedCount = attempt.quizIds.size - quizzes.size,
         )
     }

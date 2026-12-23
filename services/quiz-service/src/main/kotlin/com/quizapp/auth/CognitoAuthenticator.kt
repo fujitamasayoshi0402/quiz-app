@@ -24,9 +24,12 @@ class CognitoAuthenticator(
 ) : Authenticator {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    override fun authenticate(request: HttpServletRequest): UUID? {
+    override fun authenticate(request: HttpServletRequest): UserAccount? {
         val token = bearerToken(request) ?: return null
-        return subjectOf(token)?.let { subject -> accounts.findIdByExternalId(subject) ?: register(subject, token) }
+        return subjectOf(token)?.let { subject ->
+            // 結び付けたら、共有のアカウントかどうかも含めて読み直す。デモのアカウントも、事前に登録した利用者として結び付く
+            accounts.findByExternalId(subject) ?: register(subject, token)?.let { accounts.findByExternalId(subject) }
+        }
     }
 
     private fun bearerToken(request: HttpServletRequest): String? = request.getHeader(HttpHeaders.AUTHORIZATION)

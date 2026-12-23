@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import org.springframework.stereotype.Component
 import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
@@ -50,8 +51,11 @@ class AttemptMemory internal constructor(
         saveTimeout = SAVE_TIMEOUT,
     )
 
-    /** 利用者が持つ中断中の挑戦。[attempt] が null なら、ないと分かっている。[version] は書き換えるたびに増える */
-    data class Known(val attempt: Attempt?, val answeredCount: Int, val version: Long)
+    /**
+     * 利用者が持つ中断中の挑戦。[attempt] が null なら、ないと分かっている。[version] は書き換えるたびに増える。
+     * [activeAt] は、その挑戦を始めたか最後に答えた時刻。分からなければ null（共有のアカウントの片付けに使う。DEV-254）
+     */
+    data class Known(val attempt: Attempt?, val answeredCount: Int, val version: Long, val activeAt: Instant? = null)
 
     private data class Key(val tenantId: UUID, val userId: UUID)
 
@@ -78,25 +82,29 @@ class AttemptMemory internal constructor(
     fun known(userId: UUID): Known? = if (enabled) known.getIfPresent(key(userId)) else null
 
     /** 中断中の挑戦が [attempt] になった（null ならなくなった）。[locked] の中で呼ぶ */
-    fun remember(userId: UUID, attempt: Attempt?, answeredCount: Int = 0) {
+    fun remember(userId: UUID, attempt: Attempt?, answeredCount: Int = 0, activeAt: Instant? = null) {
         if (!enabled) return
-        known.put(key(userId), Known(attempt, answeredCount, nextVersion()))
+        known.put(key(userId), Known(attempt, answeredCount, nextVersion(), activeAt))
     }
 
     /**
      * DB から読んだ中断中の挑戦を持つ。**読み始めてから書き換わっていたら持たない。**
      * 読んでいる間（DB の復帰を待つ間）に始めた挑戦を、古い読み取りで上書きしないため。[readStarted] は読む前の [known]
      */
-    fun rememberRead(userId: UUID, readStarted: Known?, attempt: Attempt?, answeredCount: Int) {
+    fun rememberRead(userId: UUID, readStarted: Known?, attempt: Attempt?, answeredCount: Int, activeAt: Instant?) {
         if (!enabled) return
         known.asMap().compute(key(userId)) { _, current ->
-            if (current?.version == readStarted?.version) Known(attempt, answeredCount, nextVersion()) else current
+            if (current?.version == readStarted?.version) {
+                Known(attempt, answeredCount, nextVersion(), activeAt)
+            } else {
+                current
+            }
         }
     }
 
-    /** [attemptId] の回答の数が変わった。別の挑戦を持っていれば何もしない */
-    fun answered(userId: UUID, attemptId: UUID, answeredCount: Int) = update(userId, attemptId) {
-        it.copy(answeredCount = answeredCount)
+    /** [attemptId] に [at] に答え、回答の数が変わった。別の挑戦を持っていれば何もしない */
+    fun answered(userId: UUID, attemptId: UUID, answeredCount: Int, at: Instant) = update(userId, attemptId) {
+        it.copy(answeredCount = answeredCount, activeAt = at)
     }
 
     /** [attemptId] が終わった。別の挑戦を持っていれば何もしない */

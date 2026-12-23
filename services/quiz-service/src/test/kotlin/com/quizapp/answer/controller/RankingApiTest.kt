@@ -33,6 +33,7 @@ import java.util.UUID
  * - 同点は正答率の高い順、それも同じなら同じ順位になること
  * - 期間の区切りと、削除・非公開のクイズを数えないこと
  * - 名前がテナントの中で重ならないこと
+ * - 共有のアカウント（デモ）は参加できず、載らないこと（DEV-254）
  *
  * テナントの境界は [com.quizapp.tenant.TenantBoundaryApiTest] が見る。
  */
@@ -237,6 +238,40 @@ class RankingApiTest {
         }.andExpect { status { isBadRequest() } }
     }
 
+    // --- 共有のアカウント（DEV-254） --------------------------------------------
+
+    @Test
+    @DisplayName("共有のアカウント（デモ）は参加できず 403。参加できないことを自分の状態で返す")
+    fun sharedAccountCannotParticipate() {
+        val shared = sharedMember()
+
+        participate(shared, "見に来た人").andExpect {
+            status { isForbidden() }
+            jsonPath("$.title") { value("ランキングに参加できません") }
+        }
+
+        assertThat(ranking(shared)["me"]["canParticipate"].asBoolean()).isFalse()
+        assertThat(ranking(member())["me"]["canParticipate"].asBoolean()).isTrue()
+    }
+
+    @Test
+    @DisplayName("共有のアカウントが参加を止める前に参加していても、載せない")
+    fun sharedAccountIsNotRanked() {
+        quizzes(1)
+        val alice = member().also { participate(it, "alice") }
+        val shared = sharedMember()
+        solve(alice, true)
+        solve(shared, true)
+        TestPostgres.adminJdbcTemplate.update(
+            "INSERT INTO answer.ranking_entries (tenant_id, user_id, name) VALUES (?, ?, ?)",
+            tenant.id,
+            shared,
+            "前からいた名前",
+        )
+
+        assertThat(ranking(alice).rows().map { it.name }).containsExactly("alice")
+    }
+
     // --- ヘルパー -------------------------------------------------------------
 
     private data class Row(val rank: Int, val name: String, val correct: Int, val answered: Int, val isMe: Boolean)
@@ -254,6 +289,12 @@ class RankingApiTest {
     private fun quizzes(count: Int): List<UUID> = (1..count).map { fixture.quiz(category, difficulty, "問題 $it") }
 
     private fun member(): UUID = TestAuth.createUser().also { tenant.join(it) }
+
+    /** 共有のアカウント（デモ）。デモのテナントでは閲覧者として所属する（ADR-0035） */
+    private fun sharedMember(): UUID = TestAuth.createUser("共有のアカウント").also {
+        TestPostgres.adminJdbcTemplate.update("UPDATE core.users SET shared = true WHERE id = ?", it)
+        tenant.join(it, "viewer")
+    }
 
     private fun participate(userId: UUID, name: String): ResultActionsDsl =
         mockMvc.put("/api/t/${tenant.slug}/play/ranking/participation") {

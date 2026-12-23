@@ -15,6 +15,7 @@
 import * as zod from 'zod';
 
 export const MyRanking = zod.object({
+  "canParticipate": zod.boolean().describe('参加できるか。共有のアカウント（デモ）は false'),
   "entry": zod.union([zod.object({
   "answeredCount": zod.int(),
   "correctCount": zod.int(),

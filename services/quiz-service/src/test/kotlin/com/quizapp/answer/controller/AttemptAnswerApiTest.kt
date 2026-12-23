@@ -4,6 +4,7 @@ import com.quizapp.quiz.support.TestPostgres
 import com.quizapp.support.PlayFixture
 import com.quizapp.support.TestAuth
 import com.quizapp.support.TestTenant
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -161,6 +162,41 @@ class AttemptAnswerApiTest {
             header("Authorization", TestAuth.bearer(user))
         }
             .andExpect { jsonPath("$.status") { value("abandoned") } }
+    }
+
+    @Test
+    @DisplayName("共有のアカウント（デモ）では、前に来た人が 10 分以上答えていない挑戦を見せず、破棄して始める")
+    fun sharedAccountDiscardsLeftAttempt() {
+        markShared(user)
+        fixture.quiz(category, difficulty, "問題 1")
+        val left = startAttempt()
+        // 前に来た人が 11 分前に始めて、そのままやめた
+        TestPostgres.adminJdbcTemplate.update(
+            "UPDATE answer.attempts SET started_at = now() - interval '11 minutes' WHERE id = ?",
+            UUID.fromString(left.id()),
+        )
+
+        mockMvc.get("/api/t/${tenant.slug}/play/attempts/current") { header("Authorization", TestAuth.bearer(user)) }
+            .andExpect { status { isNoContent() } }
+        val next = startAttempt()
+
+        assertThat(next.id()).isNotEqualTo(left.id())
+        mockMvc.get("/api/t/${tenant.slug}/play/attempts/${left.id()}") {
+            header("Authorization", TestAuth.bearer(user))
+        }.andExpect { jsonPath("$.status") { value("abandoned") } }
+    }
+
+    @Test
+    @DisplayName("共有のアカウントでも、10 分たっていない挑戦は今どおり 409。同じときに解いている人の挑戦を壊さない")
+    fun sharedAccountKeepsRecentAttempt() {
+        markShared(user)
+        fixture.quiz(category, difficulty, "問題 1")
+        val attempt = startAttempt()
+
+        start("""{"scope":"all"}""").andExpect {
+            status { isConflict() }
+            jsonPath("$.attemptId") { value(attempt.id()) }
+        }
     }
 
     @Test
@@ -335,6 +371,11 @@ class AttemptAnswerApiTest {
             content = """{"quizId":"$quizId","choiceId":"$choiceId"}"""
             header("Authorization", TestAuth.bearer(user))
         }
+
+    /** 共有のアカウント（デモ。ADR-0029）にする */
+    private fun markShared(userId: UUID) {
+        TestPostgres.adminJdbcTemplate.update("UPDATE core.users SET shared = true WHERE id = ?", userId)
+    }
 
     private fun JsonNode.id(): String = this["id"].asString()
 
