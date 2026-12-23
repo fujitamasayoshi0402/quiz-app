@@ -196,13 +196,19 @@
 
 ---
 
-## Phase 8: モバイル展開（構想）
+## Phase 8: モバイル展開 ✅ 完了
 
-- [x] ADR: 作り方、ログイン、パスキー、API の呼び方、解説の表示、配り方（[ADR-0032](adr/0032-build-mobile-app-with-expo-and-sign-in-through-system-browser.md)）
-- [x] React Native (Expo) によるユーザー向けアプリ（ログイン、出題と回答、解説、履歴と再開）
-- [ ] パスキー: システムのブラウザで開く Managed Login の中で、web で登録したものを使う。OS のパスキーの API は、RP ID が Cognito のドメインのため使えない（ADR-0032）
+**ゴール: 自分の端末（iPhone / Android）に入れて、同じ API でクイズとクイズ管理を使える**
+
+- [x] ADR: 作り方、ログイン、パスキー、API の呼び方、解説の表示、配り方（[ADR-0032](adr/0032-build-mobile-app-with-expo-and-sign-in-through-system-browser.md)、[ADR-0037](adr/0037-build-quiz-admin-screens-in-mobile-app.md)）
+- [x] React Native (Expo) によるアプリ（ログイン、出題と回答、解説・図解、テンポモード、履歴と再開、接続先 dev/prod 切替と dev 起動、管理者のクイズ作成・編集・公開）
+- [x] パスキー: システムのブラウザで開く Managed Login の中で、web で登録したものを使う。OS のパスキーの API は、RP ID が Cognito のドメインのため使えないため採用しない（ADR-0032）
 - [x] API は既存をそのまま利用し、アプリ用のクライアントのトークンで直接呼ぶ
-- [x] 配るのは、シミュレータ、Expo Go、自分の端末（iPhone は無料の Apple ID で署名、Android は APK）まで。ストアへの公開は、prod を公開するときに決める（費用と手続きは ADR-0032）
+- [x] 配り方: **ストアには公開せず、シミュレータ、Expo Go、自分の端末（iPhone は無料の Apple ID で署名・`device:ios`、Android は EAS で APK）への配布に留める**（DEV-177、DEV-210、DEV-246）。見に来た第三者には web を案内する。予算（月 30 ドル）に収めることと審査要件（Google Play のクローズドテスト・App Store のアカウント削除機能要件）を理由に見送り、公開が必要になった時点で費用と手続きを再確認して判断する（ADR-0032）
+
+**デモできること**: iPhone / Android 実機でログインして解く、解説を見る、クイズを管理する
+
+> 補足: 端末にクイズを保存してオフラインや 2 回目以降の起動を高速化する拡張（`DEV-234`）は、Phase 8 完了後の独立した機能拡張として扱う。
 
 ---
 
