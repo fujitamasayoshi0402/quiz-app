@@ -78,6 +78,7 @@ class TenantBoundaryApiTest {
         private const val ORDER_OUTDATED = "並べ替えている間に項目が変わりました。最新の一覧を取り直してから、並べ替えてください"
         private const val UPLOAD_NOT_FOUND = "上げたファイルが見つかりません。もう一度上げてください"
         private const val INVITATION_NOT_FOUND = "指定された招待は存在しません"
+        private const val MEMBER_NOT_FOUND = "指定されたメンバーは存在しません"
 
         private val TENANT_SCOPED = Regex("/api/t/\\{slug}/(admin|play)/.+")
 
@@ -205,7 +206,7 @@ class TenantBoundaryApiTest {
         categoryProbes(ids) + difficultyProbes(ids) + quizProbes(ids) + quizImportProbes() + trashProbes(ids) +
             figureProbes(ids) + playCategoryProbes() + attemptProbes(ids) + invitationProbes(ids) + historyProbes() +
             rankingProbes() + bookmarkProbes(ids) + reviewProbes() + notificationProbes() + settingsProbes() +
-            membershipProbes()
+            membershipProbes() + memberProbes(ids)
 
     private fun categoryProbes(ids: Ids): List<Probe> {
         val base = "/api/t/{slug}/admin/categories"
@@ -568,6 +569,21 @@ class TenantBoundaryApiTest {
         Probe(HttpMethod.DELETE, "/api/t/{slug}/play/membership", "victim の所属と履歴は変わらない", status = 409),
     )
 
+    private fun memberProbes(ids: Ids): List<Probe> {
+        val base = "/api/t/{slug}/admin/members"
+        return listOf(
+            Probe(HttpMethod.GET, base, "victim のメンバーが一覧に出ない", status = 200),
+            Probe(
+                HttpMethod.DELETE,
+                "$base/{userId}",
+                "victim のメンバーを外せない",
+                mapOf("userId" to ids.victimMember),
+                status = 404,
+                detail = MEMBER_NOT_FOUND,
+            ),
+        )
+    }
+
     /** own を公開にしても非公開に戻しても、victim の公開設定は変わらない（ADR-0025） */
     private fun settingsProbes(): List<Probe> {
         val base = "/api/t/{slug}/admin/settings"
@@ -636,14 +652,7 @@ class TenantBoundaryApiTest {
         }.andExpect { status { isCreated() } }.andReturn().response.contentAsString
             .let { UUID.fromString(objectMapper.readTree(it)["id"].asString()) }
 
-        // victim が画像を上げ、まだ完了していない。本体は検査の前の置き場所にある
-        val victimUpload = mockMvc.post("/api/t/${victimTenant.slug}/admin/figures/uploads") {
-            contentType = MediaType.APPLICATION_JSON
-            content = """{"contentType":"image/png","size":100}"""
-            header("Authorization", TestAuth.bearer(TestAuth.ADMIN))
-        }.andExpect { status { isCreated() } }.andReturn().response.contentAsString
-            .let { UUID.fromString(objectMapper.readTree(it)["id"].asString()) }
-        bucket.put("incoming/${victimTenant.id}/$victimUpload", SECRET.toByteArray(), "image/png", "no-store")
+        val victimUpload = prepareVictimUpload()
 
         val invitation = mockMvc.post("/api/t/${victimTenant.slug}/admin/invitations") {
             contentType = MediaType.APPLICATION_JSON
@@ -658,6 +667,8 @@ class TenantBoundaryApiTest {
         }.andExpect { status { isOk() } }
 
         recordVictimActivity()
+
+        val victimMember = TestAuth.createUser("$SECRET メンバー", "victim-member@example.com").also(victimTenant::join)
 
         // 攻撃者自身が victim で挑戦を中断している
         val attempt = startVictimAttempt()
@@ -677,6 +688,7 @@ class TenantBoundaryApiTest {
             victimFigure = victimFigure,
             victimUpload = victimUpload,
             victimInvitation = UUID.fromString(invitation["invitation"]["id"].asString()),
+            victimMember = victimMember,
         )
     }
 
@@ -708,6 +720,18 @@ class TenantBoundaryApiTest {
             content = """{"name":"$SECRET"}"""
             header("Authorization", TestAuth.bearer(TestAuth.ADMIN))
         }.andExpect { status { isOk() } }
+    }
+
+    private fun prepareVictimUpload(): UUID {
+        // victim が画像を上げ、まだ完了していない。本体は検査の前の置き場所にある
+        val id = mockMvc.post("/api/t/${victimTenant.slug}/admin/figures/uploads") {
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"contentType":"image/png","size":100}"""
+            header("Authorization", TestAuth.bearer(TestAuth.ADMIN))
+        }.andExpect { status { isCreated() } }.andReturn().response.contentAsString
+            .let { UUID.fromString(objectMapper.readTree(it)["id"].asString()) }
+        bucket.put("incoming/${victimTenant.id}/$id", SECRET.toByteArray(), "image/png", "no-store")
+        return id
     }
 
     private fun startVictimAttempt(): JsonNode = mockMvc.post("/api/t/${victimTenant.slug}/play/attempts") {
@@ -814,10 +838,11 @@ class TenantBoundaryApiTest {
         val victimFigure: UUID,
         val victimUpload: UUID,
         val victimInvitation: UUID,
+        val victimMember: UUID,
     ) {
         companion object {
             /** 網羅性の検査用。ケースの一覧が作れればよく、値は使わない */
-            fun placeholder(): Ids = UUID(0, 0).let { Ids(it, it, it, it, it, it, it, it, it, it, it, it, it, it) }
+            fun placeholder(): Ids = UUID(0, 0).let { Ids(it, it, it, it, it, it, it, it, it, it, it, it, it, it, it) }
         }
     }
 }

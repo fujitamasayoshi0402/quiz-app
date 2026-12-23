@@ -5,6 +5,9 @@ import com.quizapp.tenant.domain.TenantCreationBlock
 import com.quizapp.tenant.domain.TenantCreationNotAllowedException
 import com.quizapp.tenant.domain.TenantLeaveBlock
 import com.quizapp.tenant.domain.TenantLeaveNotAllowedException
+import com.quizapp.tenant.domain.TenantMemberNotFoundException
+import com.quizapp.tenant.domain.TenantMemberRemovalBlock
+import com.quizapp.tenant.domain.TenantMemberRemovalNotAllowedException
 import com.quizapp.tenant.domain.TenantSlugTakenException
 import org.springframework.http.HttpStatus
 import org.springframework.http.ProblemDetail
@@ -56,4 +59,24 @@ class TenantExceptionHandler {
         HttpStatus.CONFLICT,
         "利用者が作ったテナントは、公開できません",
     ).apply { title = "公開できないテナントです" }
+
+    @ExceptionHandler(TenantMemberNotFoundException::class)
+    fun handleMemberNotFound(): ProblemDetail = ProblemDetail.forStatusAndDetail(
+        HttpStatus.NOT_FOUND,
+        "指定されたメンバーは存在しません",
+    ).apply { title = "リソースが見つかりません" }
+
+    /** **理由を `reason` で返す。** 自分自身・共有のアカウント・最後の管理者は管理画面から外せない */
+    @ExceptionHandler(TenantMemberRemovalNotAllowedException::class)
+    fun handleMemberRemovalNotAllowed(e: TenantMemberRemovalNotAllowedException): ProblemDetail {
+        val detail = when (e.reason) {
+            TenantMemberRemovalBlock.SELF -> "自分自身を管理画面から外すことはできません。抜ける場合は自分のアカウントから退会してください"
+            TenantMemberRemovalBlock.SHARED_ACCOUNT -> "共有のアカウントは外せません"
+            TenantMemberRemovalBlock.LAST_ADMIN -> "最後の管理者は外せません"
+        }
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, detail).apply {
+            title = "メンバーを外せません"
+            setProperty("reason", e.reason.value)
+        }
+    }
 }

@@ -29,6 +29,11 @@ output "smoke_user_email" {
   value = var.smoke_user_email
 }
 
+output "smoke_user_sub" {
+  description = "スモークテストの利用者の sub（POST /api/wake の許可に含める）"
+  value       = try(aws_cognito_user.smoke[0].sub, null)
+}
+
 output "smoke_user_password" {
   value     = one(random_password.smoke[*].result)
   sensitive = true

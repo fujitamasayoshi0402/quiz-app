@@ -1516,7 +1516,7 @@
           ]
         },
         {
-          "name": "ログインしていれば起こせる",
+          "name": "許可された利用者なら起こせる",
           "request": {
             "method": "POST",
             "header": [],
@@ -1550,7 +1550,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"200 を返す\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"起こす手順が始まった\", () => pm.expect(pm.response.json().executionArn).to.be.a(\"string\"));"
+                  "pm.test(\"起こす手順が終わった\", () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.executionArn).to.be.a(\"string\");",
+                  "  pm.expect(json.status).to.eql(\"SUCCEEDED\");",
+                  "});"
                 ]
               }
             }

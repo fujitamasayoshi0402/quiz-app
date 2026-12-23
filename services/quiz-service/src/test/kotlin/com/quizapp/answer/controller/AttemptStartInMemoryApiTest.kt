@@ -88,6 +88,25 @@ class AttemptStartInMemoryApiTest {
     }
 
     @Test
+    @DisplayName("カテゴリの一覧を読んだあとは、そのカテゴリで初めての「始める」も SQL を送らない（DEV-257）")
+    fun startsWithoutDatabaseAfterCategoryList() {
+        current().andExpect { status { isNoContent() } }
+        mockMvc.get("/api/t/${tenant.slug}/play/categories") {
+            header("Authorization", TestAuth.bearer(user))
+        }.andExpect { status { isOk() } }
+
+        lateinit var started: JsonNode
+        val statements = SqlStatementCounter.count {
+            started = json(start().andExpect { status { isCreated() } })
+        }
+
+        assertThat(statements).isZero()
+        // 一覧と一緒に読んだ候補も、カテゴリごとに読んだときと同じ並びになる
+        assertThat(started["quizzes"].toList().map { it["question"].asString() })
+            .isEqualTo(listOf("問題 1", "問題 2", "問題 3"))
+    }
+
+    @Test
     @DisplayName("中断中の挑戦があれば、SQL を送らずに 409 を返す。答えた数も添える")
     fun refusesWhileInProgressWithoutDatabase() {
         current()

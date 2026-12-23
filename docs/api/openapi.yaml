@@ -19,6 +19,8 @@ security:
 tags:
 - description: 出題・回答・結果。**出題の応答に正解と解説を含まない**
   name: 挑戦
+- description: テナントに所属しているメンバーの一覧と除外
+  name: メンバー管理
 - description: 公開済みのクイズがあるカテゴリと難易度
   name: 出題条件
 - description: 参加を選んだ人だけが載る。期間内に正解したクイズの数で並べる
@@ -1240,6 +1242,87 @@ paths:
       summary: 招待を取り消す
       tags:
       - 招待
+    parameters:
+    - description: テナントの識別子（URL 用の短い名前）
+      in: path
+      name: slug
+      required: true
+      schema:
+        type: string
+  /api/t/{slug}/admin/members:
+    get:
+      operationId: listTenantMembers
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TenantMemberResponse"
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: 利用者を特定できない
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: 所属はしているが、この操作に必要な権限がない
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: テナントが存在しない、または所属していない
+      summary: テナントに所属しているメンバーの一覧
+      tags:
+      - メンバー管理
+    parameters:
+    - description: テナントの識別子（URL 用の短い名前）
+      in: path
+      name: slug
+      required: true
+      schema:
+        type: string
+  /api/t/{slug}/admin/members/{userId}:
+    delete:
+      operationId: removeTenantMember
+      parameters:
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: 利用者を特定できない
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: 所属はしているが、この操作に必要な権限がない
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: テナントが存在しない、または所属していない
+      summary: テナントからメンバーを外す。そのテナントでの回答の履歴とランキングへの参加も消す
+      tags:
+      - メンバー管理
     parameters:
     - description: テナントの識別子（URL 用の短い名前）
       in: path
@@ -3956,6 +4039,31 @@ components:
           - "null"
       required:
       - allowed
+    TenantMemberResponse:
+      type: object
+      properties:
+        displayName:
+          type: string
+        email:
+          type:
+          - string
+          - "null"
+        joinedAt:
+          type: string
+          format: date-time
+        me:
+          type: boolean
+        role:
+          type: string
+        userId:
+          type: string
+          format: uuid
+      required:
+      - displayName
+      - joinedAt
+      - me
+      - role
+      - userId
     TenantSettingsResponse:
       type: object
       properties:

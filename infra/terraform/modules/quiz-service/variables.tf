@@ -91,6 +91,17 @@ variable "wake_database" {
   default = null
 }
 
+variable "wake_allowed_subs" {
+  description = "止まっているサービスを画面（POST /api/wake）から起こせる利用者の sub（Cognito の JWT の sub）。空なら誰も起こせない"
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for s in var.wake_allowed_subs : can(regex("^[A-Za-z0-9-]+$", s))])
+    error_message = "Cognito の sub の形式（英数字とハイフン）で指定してください"
+  }
+}
+
 # ---- 解説図（modules/figures） ----
 
 variable "figures" {

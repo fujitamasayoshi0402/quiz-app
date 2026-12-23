@@ -31,17 +31,18 @@
 | 所属していないテナントには 404、所属していて権限がなければ 403。認証の前にテナントの有無を答えない | `AuthorizationApiTest` |
 | ロールと所属はトークンではなく DB から引く。所属を外せば次の要求から効く | [ADR-0016](adr/0016-authenticate-with-cognito-managed-login.md) |
 | 管理 API と出題 API は URL を分け、出題 API は正解を返さない | 開発ガイドライン「API の URL」 |
-| 見学者（共有のデモのアカウント）は、管理の API のうち印（`@VisibleToViewers`）を付けた GET だけを使え、変更はできない。印のない API は既定で閉じ、人のメールアドレスを返す招待の一覧は見せない。正解が見えることは受け入れている | [ADR-0035](adr/0035-let-shared-demo-account-view-admin-screens-read-only.md)、`ViewerAccessApiTest` |
+| 見学者（共有のデモのアカウント）は、管理の API のうち印（`@VisibleToViewers`）を付けた GET だけを使え、変更はできない。印のない API は既定で閉じ、人の名前やメールアドレスを返す招待・メンバーの一覧は見せない。正解が見えることは受け入れている | [ADR-0035](adr/0035-let-shared-demo-account-view-admin-screens-read-only.md)、`ViewerAccessApiTest` |
 | 招待は、ログインした人の確認済みのメールアドレスが一致しなければ受け入れられない。DB にはトークンのハッシュだけを持つ | `Invitation` |
 | 招待なしで参加できるのは、管理者が公開したテナントだけ。一覧は名前と slug だけを返し、クイズは参加してから読む。非公開のテナントへの参加は、存在しないテナントと同じ 404 | [ADR-0025](adr/0025-let-signed-in-users-join-public-tenants.md)、`PublicTenantsApiTest` |
+| 管理者は招待画面から所属メンバーの一覧を確認し、不要な参加者を外せる（自分自身・共有のアカウント・最後の管理者は外せない）。外すとそのテナントでの履歴とランキング参加も消える | `TenantAdminMembersController`、`TenantMemberManagementApiTest` |
 | ログインした人が作るテナントは、作った人が管理者として所属するだけで、ほかのテナントには触れない。非公開に限り、公開への切り替えを API が拒む | [ADR-0028](adr/0028-let-signed-in-users-create-their-own-tenant.md)、`TenantCreationApiTest` |
 | 解説図は quiz-service が見せてよいかを決め、期限の短い署名付き URL で配る | [ADR-0017](adr/0017-deliver-figures-with-cloudfront-signed-urls.md) |
-| dev のサーバーを起こす口（`POST /api/wake`）は quiz-service を通らない。API Gateway が JWT（発行者と web のクライアント）を確かめ、タスクを 1 つ起動し、Aurora に `SELECT 1` を送るだけで、データに触れない。Aurora にはマスターのシークレットで接続するが、送る SQL は定義に固定してある。流量の上限は 1 件/秒 | `modules/quiz-service/wake.tf`、スモークテストの「起こす口」 |
+| dev のサーバーを起こす口（`POST /api/wake`）は quiz-service を通らない。API Gateway が JWT（発行者と web / モバイルのクライアント）を確かめたあと、極小の Lambda が `sub` を許可一覧（`wake_allowed_subs`）と照合して、許可されていなければ `403` で止める。許可されていれば Step Functions（`StartSyncExecution`）でタスクを 1 つ起動し、Aurora に `SELECT 1` を送るだけで、データに触れない。Aurora にはマスターのシークレットで接続するが、送る SQL は定義に固定してある。流量の上限は 1 件/秒 | `modules/quiz-service/wake.tf`、`wake_api/`、スモークテストの「起こす口」 |
 | 状態を変える要求（POST・PUT・PATCH・DELETE）は、アプリのオリジンから来たものだけを通す。Cookie の `SameSite=Lax` と合わせて 2 枚 | `apps/web/src/proxy.ts`、`isSameOriginRequest` |
 
 残るリスク（受け入れる）: `Origin` も `Sec-Fetch-Site` も付けない要求は通す。ブラウザはどちらかを必ず付けるため、利用者の Cookie を付けて送らせることはできない。スモークテストのような、ブラウザではない呼び出し元のために残している。
 
-残るリスク（受け入れる）: 公開テナントには、アカウントを作れる人なら誰でも参加できる。管理者は、参加した人を画面から外せない（ADR-0025）。
+残るリスク（受け入れる）: 公開テナントには、アカウントを作れる人なら誰でも参加できる。管理者は招待画面から参加した人を外せるが（DEV-253）、公開設定が `public` の間は本人が再度参加できる。再参加を止めたい場合はテナントを非公開に戻してから外す（ADR-0025）。
 
 ### A02 設定の不備
 

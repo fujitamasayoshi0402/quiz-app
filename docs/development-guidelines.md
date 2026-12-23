@@ -1357,13 +1357,14 @@ API が使えるまで 1.5〜2 分かかる（DEV-182 で、0.25 vCPU の Spot �
 
 ```
 画面「サーバーを起動する」→ web の proxy（アクセストークンを付ける）→ API Gateway の POST /api/wake
-  → JWT の認可（Cognito。発行者と、web かモバイルアプリのクライアント）→ Step Functions → 止まっていれば ECS の UpdateService（タスク数 1）
-                                                                        と、Aurora に SELECT 1（Data API）を同時に
+  → JWT の認可（Cognito。発行者と、web かモバイルアプリのクライアント）
+  → Lambda（wake_api。JWT の sub を確かめる）→ Step Functions（StartSyncExecution）→ 止まっていれば ECS の UpdateService（タスク数 1）
+                                                                                              と、Aurora に SELECT 1（Data API）を同時に
 画面は 10 秒おきに /api/me/tenants を読み、バックエンドに届いたら読み込みをやり直す（5 分で諦める）
 ```
 
-- タスクが止まっていても届くよう、API Gateway が Step Functions を直接起動する。quiz-service を通らず、Lambda もない
-- **ログインした人なら誰でも起こせる。** 誰でもサインアップできるため、絞っても意味が薄い。起こしても、使われなければ止まる
+- タスクが止まっていても届くよう、API Gateway が極小の Lambda（依存なし、Terraform が zip で載せる）経由で Step Functions を起動する。quiz-service を通らない
+- **許可したアカウント（`wake_allowed_subs`）だけが起こせる（DEV-229）。** API Gateway HTTP API の統合パラメータでは JWT の `sub` を Step Functions へ直接組み立てて渡せないため、間に挟んだ Lambda が `sub` を許可一覧（`envs/dev` の `terraform.tfvars` で渡すものと、スモークテストの利用者）と照合し、含まれなければ起こさずに `403` を返す。画面は待たずに「起動できませんでした」と出す（デモのアカウントや他のアカウントでは起こせない）
 - 何度押されても、タスクは 1 つより増えない。流量の上限はほかの API より低い（1 件/秒、バースト 5）
 - **押したあとは、5 分の間ボタンを出さず、起動中を出す**（DEV-211。`lib/wake.ts`）。頼んだ時刻をブラウザ（`localStorage`）に覚え、読み込み直したときと別のタブでは、起こさずに続きを待つ。同じ画面に並んだ案内も、起動中を共有する。
   別の端末や別の人が起こしたことは分からないが、そこで押しても害はない（サーバーに起動中かを問い合わせる口は足さない）
@@ -2081,6 +2082,8 @@ gh variable set AUTH_CLIENT_ID --env prod --body "$(terraform output -raw auth_c
     出す問題を公開クイズの候補（メモリ）から選び、挑戦の ID をアプリで決めてすぐ返す。DB への保存は裏で続け、回答・再開・完了・破棄はその保存が終わるまで待つ（25 秒。間に合わなければ 503）。
     中断中の挑戦は利用者ごとにメモリに持ち、重なれば DB を読まずに 409 を返す。まだ持っていない利用者（起動の直後）と、選ぶのに回答が要る出題対象（未回答優先・間違えた問題・あとで見直す・今日の復習）は、今どおり DB で始める。
     出題の画面を開いたときの「中断中」の読み込みで持つので、そのあとの「始める」は DB を待たない。振る舞いは `AttemptStartInMemoryApiTest` が見る
+    出題の候補は、カテゴリの一覧を読むときに 1 本の SQL でまとめて読んで持つ（DEV-257）。デプロイでタスクが替わった直後でも、一覧を開いたあとの「始める」は DB を待たない。
+    prod で測ると、DB が止まっているときの「始める」は約 2.6 秒で最初の問題が出た。復帰の待ちは、すぐ答えたときの 1 問目の回答に移る（DEV-252）
   - 同時に始めた挑戦は、DB の一意制約で 1 つに絞り、残りを 409 にする（DEV-226）。DB の起動を待っている間は、要求が重なりやすい
   - 一時停止しないときは、`DatabaseConnections` と RDS のイベント（クラスタ単位の「Initiated pause / resume」）を見る。
     接続の中身は Data API で `pg_stat_activity` を読むと分かる。`rdsadmin` の接続は一時停止を妨げない
