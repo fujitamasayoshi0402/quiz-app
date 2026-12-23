@@ -256,7 +256,7 @@ pnpm install && pnpm --filter web dev
 - **段階的にサービスを分割する** — ドメイン境界が固まるまでは単一サービスで実装し、DB スキーマとドメインイベントで境界のみ先に引く
 - **コストを設計に織り込む** — Aurora Serverless v2 の min 0 ACU、NAT Gateway 不使用、イベント駆動による常駐リソースの削減
 
-ローカルで動く MVP（Phase 1）から、AWS への配備、認証、イベント駆動、運用、公開（Phase 7）までを終え、prod を公開しています。
-いまは Phase 8 として、同じ API を使うモバイルアプリを作っています（ストアには出していません）。
+ローカルで動く MVP（Phase 1）から、AWS への配備、認証、イベント駆動、運用、公開（Phase 7）、モバイル展開（Phase 8）までを終え、prod を公開しています。
+モバイルアプリ（`apps/mobile`）はストアへは公開せず、自分の端末（iPhone は無料の Apple ID 署名、Android は EAS の APK）に入れて使う方針とし、見に来た方には web（prod）を案内しています（[ADR-0032](docs/adr/0032-build-mobile-app-with-expo-and-sign-in-through-system-browser.md)）。
 パスキーの自前実装は、設計を決めたうえで見送り、Cognito で動かしています（[ADR-0027](docs/adr/0027-design-self-hosted-passkeys-and-keep-cognito.md)）。
 各段階の中身と順番の理由は [ロードマップ](docs/ROADMAP.md) にあります。
