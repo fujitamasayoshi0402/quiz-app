@@ -123,6 +123,7 @@ web はセキュリティのヘッダを付けている（開発ガイドライ�
 | コンテンツ投入用の認証はmacOSキーチェーンに環境別に保存する。パスワードを保存せず、トークンは引数やログに出さない。更新トークンが失効したら再ログインを求める | [ADR-0036](adr/0036-cache-content-tool-sessions-in-macos-keychain.md)、`tools/content/credentials.ts` |
 | 「デモとして入る」は、同じオリジンからの POST だけを受ける。パスワードは web のサーバーだけが持ち、できることは公開しているデモのアカウントと同じ | [ADR-0029](adr/0029-let-visitors-sign-in-as-shared-demo-account-without-login-screen.md) |
 | 「デモとして入る」の連打で Cognito の上限を使い切らないよう、取ったトークンを web のサーバーが使い回す。Cognito を呼ぶのはサーバー 1 台につき 1 時間に 1 回ほど | ADR-0029 |
+| 共有のデモのアカウントは、ランキングに参加できない（API が 403）。見に来た人が決めた名前を、ほかの見に来た人に出さない | ADR-0029 の追記（DEV-254）、`RankingApiTest` |
 
 残るリスク（受け入れる）:
 

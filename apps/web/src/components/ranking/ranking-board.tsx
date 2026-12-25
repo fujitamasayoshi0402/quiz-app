@@ -143,6 +143,8 @@ function EntryRow({ entry }: { entry: RankingEntry }) {
 /**
  * 参加の状態と操作。参加すると、決めた名前と成績がこのテナントの人に見える。
  * メールアドレスや、ほかで使っている名前は出ない。
+ *
+ * 共有のアカウント（デモ）は参加できない（DEV-254）。見に来た人が決めた名前が、ほかの見に来た人みんなに出るため
  */
 function ParticipationCard({ slug, me }: { slug: string; me: MyRanking }) {
   const queryClient = useQueryClient();
@@ -150,6 +152,19 @@ function ParticipationCard({ slug, me }: { slug: string; me: MyRanking }) {
   // 期間ごとのキャッシュをまとめて作り直す。キーの先頭（URL）だけで一致させる
   const refresh = () => queryClient.invalidateQueries({ queryKey: getGetRankingQueryKey(slug) });
   const leave = useLeaveRanking({ mutation: { onSuccess: refresh } });
+
+  if (!me.canParticipate) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>ランキングには参加できません</CardTitle>
+          <CardDescription>
+            デモは共有のアカウントのため、ランキングに参加できません。参加するときは、自分のアカウントを作ってログインしてください。
+          </CardDescription>
+        </CardHeader>
+      </Card>
+    );
+  }
 
   if (me.name == null || editing) {
     return (

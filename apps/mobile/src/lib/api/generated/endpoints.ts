@@ -6433,7 +6433,7 @@ export const getParticipateInRankingUrl = (slug: string,) => {
 }
 
 /**
- * 参加していれば名前を変える。同じテナントで使われている名前は 409
+ * 参加していれば名前を変える。同じテナントで使われている名前は 409。共有のアカウント（デモ）は 403
  * @summary ランキングに参加する
  */
 export const participateInRanking = async (slug: string,

@@ -44,7 +44,7 @@ class RankingController(private val useCase: RankingUseCase) {
     @Operation(
         operationId = "participateInRanking",
         summary = "ランキングに参加する",
-        description = "参加していれば名前を変える。同じテナントで使われている名前は 409",
+        description = "参加していれば名前を変える。同じテナントで使われている名前は 409。共有のアカウント（デモ）は 403",
     )
     fun participate(@Valid @RequestBody request: ParticipateRequest): Participation = useCase.participate(request.name)
 

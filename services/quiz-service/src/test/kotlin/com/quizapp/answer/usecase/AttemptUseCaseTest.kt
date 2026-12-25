@@ -2,10 +2,12 @@ package com.quizapp.answer.usecase
 
 import com.quizapp.answer.domain.AttemptRepository
 import com.quizapp.answer.domain.AttemptStatus
+import com.quizapp.answer.domain.QuizCatalog
 import com.quizapp.auth.CurrentUser
 import com.quizapp.auth.UserContext
 import com.quizapp.quiz.domain.DeliveredQuiz
 import com.quizapp.quiz.domain.DeliveryCriteria
+import com.quizapp.support.MutableClock
 import com.quizapp.support.fake.FakeQuizCatalog
 import com.quizapp.support.fake.InMemoryAttemptRepository
 import com.quizapp.support.fake.InMemoryReviewScheduleRepository
@@ -19,6 +21,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.time.Clock
+import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -33,8 +37,16 @@ class AttemptUseCaseTest {
     private val catalog = FakeQuizCatalog()
     private val reviews =
         ReviewUseCase(InMemoryReviewScheduleRepository(), catalog, Clock.systemUTC(), fakeTenantTransaction())
-    private val useCase =
-        AttemptUseCase(repository, catalog, reviews, fakeTenantTransaction(), AttemptMemory.disabled())
+    private val useCase = useCaseOn(repository)
+
+    private fun useCaseOn(repository: AttemptRepository) = AttemptUseCase(
+        repository,
+        catalog,
+        reviews,
+        fakeTenantTransaction(),
+        AttemptMemory.disabled(),
+        Clock.systemUTC(),
+    )
 
     private val user = UUID.randomUUID()
 
@@ -103,8 +115,7 @@ class AttemptUseCaseTest {
                 override fun findInProgress(userId: UUID) =
                     if (checked) repository.findInProgress(userId) else null.also { checked = true }
             }
-            val racingUseCase =
-                AttemptUseCase(racing, catalog, reviews, fakeTenantTransaction(), AttemptMemory.disabled())
+            val racingUseCase = useCaseOn(racing)
 
             assertThatThrownBy { racingUseCase.start(DeliveryCriteria(), discardInProgress = false) }
                 .isInstanceOfSatisfying(AttemptInProgressException::class.java) {
@@ -374,6 +385,109 @@ class AttemptUseCaseTest {
                 .isInstanceOf(AttemptAlreadyFinishedException::class.java)
             assertThatThrownBy { useCase.abandon(attempt.id) }
                 .isInstanceOf(AttemptAlreadyFinishedException::class.java)
+        }
+    }
+
+    /**
+     * 共有のアカウント（デモ）で、前に来た人が解きかけてやめた挑戦（DEV-254）。
+     * 次に来た人に再開か破棄かを選ばせず、しばらく答えていなければ破棄して始める
+     */
+    @Nested
+    @DisplayName("共有のアカウント")
+    inner class SharedAccount {
+        // 時計を進めて「しばらく答えていない」を作る。偽の保存先は、始めた時刻と答えた時刻を時計より少しあとのいまの時刻で付けるため、
+        // DB で始める経路では 1 秒多く進める
+        private val clock = MutableClock(Instant.now())
+
+        /** DB で始める経路（起動の直後など） */
+        private val inDatabase =
+            AttemptUseCase(repository, catalog, reviews, fakeTenantTransaction(), AttemptMemory.disabled(), clock)
+
+        /** メモリで始める経路（DEV-240）。保存は同じスレッドで済ませる */
+        private val inMemory = AttemptUseCase(
+            repository,
+            object : QuizCatalog by catalog {
+                override fun selectFromMemory(criteria: DeliveryCriteria) = catalog.select(criteria, user)
+            },
+            reviews,
+            fakeTenantTransaction(),
+            AttemptMemory(true, Runnable::run, Duration.ofHours(1), Duration.ofSeconds(1)),
+            clock,
+        )
+
+        @BeforeEach
+        fun setUpShared() {
+            UserContext.set(CurrentUser(user, shared = true))
+            (1..3).forEach { catalog.add("問題 $it") }
+        }
+
+        private fun AttemptUseCase.startNew() = start(DeliveryCriteria(), discardInProgress = false)
+
+        @Test
+        @DisplayName("10 分以上答えていない中断中の挑戦は、知らせずに破棄して始める")
+        fun discardsLeftAttempt() {
+            val left = inDatabase.startNew()
+            clock.advance(AttemptStart.SHARED_IDLE_LIMIT.plusSeconds(1))
+
+            val started = inDatabase.startNew()
+
+            assertThat(started.id).isNotEqualTo(left.id)
+            assertThat(repository.findById(left.id)?.status).isEqualTo(AttemptStatus.ABANDONED)
+        }
+
+        @Test
+        @DisplayName("10 分たっていなければ、同じときに解いている人の挑戦として今どおり知らせる")
+        fun keepsRecentAttempt() {
+            inDatabase.startNew()
+            clock.advance(AttemptStart.SHARED_IDLE_LIMIT.minusSeconds(1))
+
+            assertThatThrownBy { inDatabase.startNew() }.isInstanceOf(AttemptInProgressException::class.java)
+        }
+
+        @Test
+        @DisplayName("共有でないアカウントは、時間がたっても今どおり知らせる")
+        fun ownAccountIsAlwaysAsked() {
+            UserContext.set(CurrentUser(user))
+            inDatabase.startNew()
+            clock.advance(Duration.ofDays(1))
+
+            assertThatThrownBy { inDatabase.startNew() }.isInstanceOf(AttemptInProgressException::class.java)
+        }
+
+        @Test
+        @DisplayName("メモリで始めるときも、やめた挑戦を破棄して始め、破棄を裏で保存する")
+        fun discardsLeftAttemptInMemory() {
+            val left = inMemory.startNew()
+            clock.advance(AttemptStart.SHARED_IDLE_LIMIT)
+
+            val started = inMemory.startNew()
+
+            assertThat(started.id).isNotEqualTo(left.id)
+            assertThat(repository.findById(left.id)?.status).isEqualTo(AttemptStatus.ABANDONED)
+            assertThat(repository.findById(started.id)?.status).isEqualTo(AttemptStatus.IN_PROGRESS)
+        }
+
+        @Test
+        @DisplayName("答えるたびに数え直す。最後に答えてから 10 分たっていなければ知らせる")
+        fun answeringKeepsAttempt() {
+            val attempt = inMemory.startNew()
+            clock.advance(Duration.ofMinutes(9))
+            val quiz = attempt.quizzes.first()
+            inMemory.answer(attempt.id, quiz.id, quiz.choices.first().id)
+            clock.advance(Duration.ofMinutes(9))
+
+            assertThatThrownBy { inMemory.startNew() }.isInstanceOf(AttemptInProgressException::class.java)
+        }
+
+        @Test
+        @DisplayName("やめた挑戦は、中断中として見せない。10 分たっていなければ見せる")
+        fun hidesLeftAttempt() {
+            val attempt = inDatabase.startNew()
+            assertThat(inDatabase.current()?.id).isEqualTo(attempt.id)
+
+            clock.advance(AttemptStart.SHARED_IDLE_LIMIT.plusSeconds(1))
+
+            assertThat(inDatabase.current()).isNull()
         }
     }
 }

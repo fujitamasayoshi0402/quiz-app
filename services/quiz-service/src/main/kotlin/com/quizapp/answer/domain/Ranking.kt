@@ -71,6 +71,7 @@ interface RankingRepository {
     /** 参加をやめる。参加していなくても失敗しない。 */
     fun leave(userId: UUID)
 
+    /** 参加している人。共有のアカウント（デモ）は除く（DEV-254） */
     fun findParticipantIds(): List<UUID>
 
     /**
@@ -82,6 +83,12 @@ interface RankingRepository {
 }
 
 class DuplicateRankingNameException(cause: Throwable? = null) : RuntimeException("その名前は、このテナントですでに使われています", cause)
+
+/**
+ * 共有のアカウント（デモ）は、ランキングに参加できない（DEV-254）。
+ * 誰でも使えるため、参加させると、見に来た人が決めた名前がほかの見に来た人みんなに出る
+ */
+class SharedAccountRankingException : RuntimeException("共有のアカウントは、ランキングに参加できません")
 
 /**
  * テナントへの所属。**実装は auth に置く。**

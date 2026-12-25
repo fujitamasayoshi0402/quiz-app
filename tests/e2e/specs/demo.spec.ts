@@ -15,7 +15,7 @@ test("「デモとして入る」でデモのテナントに入り、クイズ�
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Quiz", level: 1 })).toBeVisible();
     await expect(
-      page.getByText("回答の履歴とランキングは、見た人どうしで共有されます", { exact: false }),
+      page.getByText("回答の履歴は、見た人どうしで共有されます。ランキングには参加できません", { exact: false }),
     ).toBeVisible();
   });
 

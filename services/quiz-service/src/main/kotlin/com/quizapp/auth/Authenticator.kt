@@ -1,7 +1,6 @@
 package com.quizapp.auth
 
 import jakarta.servlet.http.HttpServletRequest
-import java.util.UUID
 
 /**
  * リクエストから利用者を特定する。**認証方式をここ 1 つに閉じ込める。**
@@ -13,5 +12,5 @@ import java.util.UUID
 interface Authenticator {
 
     /** 特定できなければ null を返す。認証が要るかどうかの判断は呼び出し側が持つ。 */
-    fun authenticate(request: HttpServletRequest): UUID?
+    fun authenticate(request: HttpServletRequest): UserAccount?
 }

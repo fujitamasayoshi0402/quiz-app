@@ -40,7 +40,7 @@ class TenantAccessInterceptor(private val memberships: TenantMemberships) : Hand
         if (isAdminRoute(request)) checkAdminAccess(role, request, handler)
 
         // 以降のロール判定でもう一度 DB を引かずに済むよう、解決した結果を載せる
-        UserContext.set(CurrentUser(userId, role))
+        UserContext.set(CurrentUser(userId, role, UserContext.isShared()))
         return true
     }
 
