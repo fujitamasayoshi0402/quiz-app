@@ -83,7 +83,8 @@ export default function PlaySetup() {
   });
 
   if (categories.isPending) return <Loading />;
-  if (categories.isError) {
+  // 端末に置いた一覧があれば、読み直しに失敗してもそれを出す（DEV-234）。始めるときに、サーバーが今の中身で確かめる
+  if (!categories.data) {
     return (
       <Screen>
         <ErrorMessage error={categories.error} />
@@ -130,6 +131,7 @@ export default function PlaySetup() {
       onScroll={(event) => (viewport.current.offset = event.nativeEvent.contentOffset.y)}
       scrollEventThrottle={100}
     >
+      {categories.isError && <ErrorMessage error={categories.error} />}
       <ResumeCard slug={slug} />
       <Section title="カテゴリ">
         <OptionGroup

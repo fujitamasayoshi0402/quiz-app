@@ -34,7 +34,8 @@ function TenantPicker() {
   const tenants = useListMyTenants();
 
   if (tenants.isPending) return <Loading />;
-  if (tenants.isError) {
+  // 端末に置いた一覧があれば、読み直しに失敗してもそれを出す（DEV-234）
+  if (!tenants.data) {
     return (
       <Screen>
         <ErrorMessage error={tenants.error} />
@@ -47,6 +48,7 @@ function TenantPicker() {
 
   return (
     <Screen>
+      {tenants.isError && <ErrorMessage error={tenants.error} />}
       {tenants.data.length === 0 ? (
         <Text style={styles.text}>
           まだどのテナントにも所属していません。招待を受けるか、web の公開テナントの一覧から参加してください。

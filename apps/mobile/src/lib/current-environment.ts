@@ -5,7 +5,7 @@ import { type Environment, type EnvironmentName, pickEnvironment } from "@/lib/e
 /**
  * いまのつなぐ先（DEV-208）。画面からも API の fetch からも使うため、React の外に置く（ログインの状態と同じ）。
  *
- * 選んだものは端末に覚える。秘密ではないが、ほかに端末に置く仕組みを入れていない。読めなければ一覧の最初を使う
+ * 選んだものは端末に覚える。秘密ではないが、ログインの状態と同じ `expo-secure-store` に置く。読めなければ一覧の最初を使う
  */
 const STORE_KEY = "environment";
 

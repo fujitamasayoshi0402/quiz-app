@@ -3,6 +3,7 @@ import * as SecureStore from "expo-secure-store";
 import * as WebBrowser from "expo-web-browser";
 import { currentEnvironment } from "@/lib/current-environment";
 import type { Environment, EnvironmentName } from "@/lib/environments";
+import { forgetQueries } from "@/lib/query-store";
 import { needsRefresh, parseSession, sessionFrom, type Session } from "./session";
 
 /**
@@ -56,6 +57,8 @@ async function setSession(environment: Environment, session: Session | null) {
     await SecureStore.setItemAsync(storeKey(environment), JSON.stringify(session));
   } else {
     await SecureStore.deleteItemAsync(storeKey(environment));
+    // 端末に置いた一覧も消す（DEV-234）。次にログインする人に、前の人の一覧を出さない
+    forgetQueries(environment);
   }
   // 画面が見ているのは、いまのつなぐ先のログインの状態だけ
   if (environment === currentEnvironment()) listeners.forEach((listener) => listener(session));
