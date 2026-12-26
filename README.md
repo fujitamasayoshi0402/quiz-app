@@ -29,7 +29,7 @@ Web（Next.js）とモバイル（Expo）が同じ API（Kotlin / Spring Boot）
 - カテゴリ・難易度・クイズを作り、下書きと公開を切り替える。解説は Markdown で書き、draw.io の図・画像・PDF を入れられる
 - 一般ユーザーと管理者を、リンクで招待する。受け入れるときに、招待したメールアドレスと一致するかを確かめる
 - クイズの追加と更新を、テナントの Slack に知らせる
-- 公式の技術ニュース（AWS の What's New）から AI（Amazon Bedrock）が毎日作る下書きを確かめ、直して公開する。公開するまで出題されない（[ADR-0031](docs/adr/0031-draft-quizzes-from-official-tech-news-with-bedrock.md)）
+- 公式の技術ニュース（AWS の What's New）から AI（Amazon Bedrock）が毎日作る下書きを確かめ、直して公開する。公開するまで出題されない。dev だけで動かし、prod のデモは人が書いたクイズで増やす（[ADR-0031](docs/adr/0031-draft-quizzes-from-official-tech-news-with-bedrock.md)）
 
 ログインにはパスキー（WebAuthn）とパスワードを使えます。
 モバイルアプリでは、出題と回答、解説（図を含む）、履歴、続きから解くことに加え、管理者はクイズの作成と編集ができます（[ADR-0032](docs/adr/0032-build-mobile-app-with-expo-and-sign-in-through-system-browser.md)、[ADR-0037](docs/adr/0037-build-quiz-admin-screens-in-mobile-app.md)）。

@@ -996,6 +996,26 @@ prodは`--profile prod`とprodのTerraform出力で別に登録する。保存�
 - 自分で作ったテナントには、クイズと図の数に上限がある（ADR-0028）。上げるときは [Runbook](runbook.md#テナントの上限を変える)
 - npmの依存を持たない。Node が型を消してそのまま動かす（`node --test 'tools/content/*.test.ts'` でテストを流す）。コンストラクタの引数でフィールドを作る書き方など、型を消すだけでは動かない書き方は使えない
 
+#### デモのクイズを増やす
+
+デモのクイズは、人が書くパック（`content/demo`）で増やす（DEV-256）。AI の下書き（[技術ニュースからの下書き](#技術ニュースからの下書き)）は dev だけで作り、prod へは持ち込まない（[ADR-0031](adr/0031-draft-quizzes-from-official-tech-news-with-bedrock.md) の「追記（DEV-256）」）。
+決まった周期は置かず、まとまった数（1 つの題材で 8〜20 問ほど）ができたら流す。
+
+1. **題材を選ぶ。** [クイズの書き方](content-guide.md#デモの題材)の方針（身近な雑学を先に）に沿う。新しいカテゴリは、パックの同じまとまりの中に足す
+2. **パックに書き、PR にする。** 1 問ごとに、正解の根拠・誤答の理由・出典を解説に書く。E2E がローカルのデモのテナントにパックを流すので、パックの誤りは CI で止まる
+3. **マージのあと、prod に流す。** 先に `--dry-run` で作るものだけを確かめる。足すだけなら `--update` / `--prune` は付けない。直す・消すときは、`--dry-run` で差分を見てから付ける
+4. **流したあと、prod の API から読み戻す。** 足した問題が原稿どおりで、ほかの問題が変わっていないことを確かめる
+5. **dev にも流す**（`--update --prune`。上の「dev のデモのパックを変えたら」）
+6. **[デモクイズの投入記録](content-imports.md)に残す。** 足したファイルと数、確かめたこと、流した環境
+
+```bash
+node tools/content/load.ts content/demo --profile prod --tenant demo --dry-run
+node tools/content/load.ts content/demo --profile prod --tenant demo
+node tools/content/load.ts content/demo --profile dev --tenant demo --update --prune
+```
+
+dev の AI の下書きは、dev の管理画面で、確かめられるときに確かめて公開する。確かめない間は 30 件で止まり、費用もかからない。
+
 ### 認証
 
 ログインは Cognito の Managed Login で、パスワードとパスキーを使う（[ADR-0016](adr/0016-authenticate-with-cognito-managed-login.md)）。
@@ -2023,7 +2043,7 @@ gh variable set AUTH_CLIENT_ID --env prod --body "$(terraform output -raw auth_c
 | Cognito の利用者 | スモークテスト、デモ、E2E、負荷試験 | スモークテスト、デモ |
 | モバイルアプリの戻り先 | `quizapp://` と Expo Go（シミュレータ） | `quizapp://` だけ（DEV-208） |
 | シード | デモ、デモのテナントの土台、スモークテスト（`dev`） | デモのテナントの土台、スモークテスト（`prod,smoke,demo`） |
-| AI の下書き（news-quiz-drafter） | 動かす | 動かさない。デモの「AWS の最新情報」は、prod では作らない |
+| AI の下書き（news-quiz-drafter） | 動かす | 動かさない。デモの「AWS の最新情報」は、prod では作らない（DEV-256。[デモのクイズを増やす](#デモのクイズを増やす)） |
 | Amplify のブランチ | `develop` | `main` |
 
 - **apply は main から行う。** prod には、リリースしたものと同じ形だけを流す
